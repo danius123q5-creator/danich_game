@@ -145,7 +145,7 @@ public static class FieldGeometry
     static void AddHull(MeshFilter f)
     {
         var mesh=f.sharedMesh;
-        if(!mesh || !f.GetComponent<MeshRenderer>() || f.GetComponent<TextMesh>() || Surface(f)) return;
+        if(!mesh || mesh.name=="Field canopy" || !f.GetComponent<MeshRenderer>() || f.GetComponent<TextMesh>() || Surface(f)) return;
         foreach(var old in f.GetComponents<Collider>()) {
             if(old.isTrigger) continue;
             old.enabled=false;

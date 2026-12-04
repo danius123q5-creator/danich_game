@@ -4,7 +4,25 @@
 
 [Скачать игру для Windows](https://github.com/danius123q5-creator/danich_game/releases/latest)
 
+[Справочник по режимам, картам, постройкам и оборудованию поезда](docs/GAME-GUIDE-RU.md)
+
+[Сравнение кадров до и после и результаты теста](docs/VISUAL-CHECK-5741.md)
+
 ## Скриншоты из игры
+
+**Оборона в лесу.** Вид на базу со связной сетью укреплений.
+
+![Лес и укрепления в обычном режиме графики](docs/screenshots/forest-base-5741.jpg)
+
+**Поезд смерти.** Четыре зимних участка на пути к бастиону.
+
+| Снежные равнины · 5 км | Снежные скалы · 20,2 км |
+|---|---|
+| ![Состав на снежной равнине](docs/screenshots/train-snow-plains.jpg) | ![Состав у снежных скал](docs/screenshots/train-snow-cliffs.jpg) |
+| **Ледовое озеро · 33 км** | **Снежные горы · 48 км** |
+| ![Рельсы на льду озера](docs/screenshots/train-ice-lake.jpg) | ![Локомотив в горной долине](docs/screenshots/train-snow-mountains.jpg) |
+
+### Смотровая вышка
 
 ![Смотровая вышка и вертолёт на лесной карте](docs/screenshots/forest-defense.jpg)
 

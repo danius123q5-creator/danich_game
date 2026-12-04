@@ -89,6 +89,10 @@ public static class FieldSurfaces
                 var tile=Tile(kind);
                 if(finish.HasProperty("_MainTex")) finish.SetTexture("_MainTex",tile);
                 if(finish.HasProperty("_BaseMap")) finish.SetTexture("_BaseMap",tile);
+                float gloss=kind==Surface.Glass?.88f:kind==Surface.Steel?.52f:kind==Surface.Rubber?.27f:.18f;
+                if(finish.HasProperty("_Metallic")) finish.SetFloat("_Metallic",kind==Surface.Steel?.44f:0);
+                if(finish.HasProperty("_Glossiness")) finish.SetFloat("_Glossiness",gloss);
+                if(finish.HasProperty("_Smoothness")) finish.SetFloat("_Smoothness",gloss);
                 materials[key]=finish;
             }
             slots[i]=finish;
@@ -107,6 +111,7 @@ public static class FieldSurfaces
     public static void Attach(GameRoot root)
     {
         if(!root.GetComponent<FieldScene>()) root.gameObject.AddComponent<FieldScene>();
+        if(!root.GetComponent<FieldCinematography>()) root.gameObject.AddComponent<FieldCinematography>();
     }
 }
 

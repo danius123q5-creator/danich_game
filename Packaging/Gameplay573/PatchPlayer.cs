@@ -83,6 +83,61 @@ internal static class PatchPlayer
             recache,I(OpCodes.Ldarg_1),I(OpCodes.Ldloc_0),Instruction.Create(OpCodes.Call,M("WorldCuller","Recache")),I(OpCodes.Ret)}) il.Append(i);
     }
 
+    static void InstallReflectionReadback()
+    {
+        var type=Type("EngineerReflections").NestedTypes.Single(t=>t.Name.StartsWith("<Capture>"));
+        var move=type.Methods.Single(m=>m.Name=="MoveNext");
+        var state=type.Fields.Single(f=>f.Name=="<>1__state");
+        var current=type.Fields.Single(f=>f.Name=="<>2__current");
+        FieldDefinition field(string name) => type.Fields.Single(f=>f.Name.StartsWith("<"+name+">"));
+        var read=At(move,0x286);
+        var nextFace=At(move,0x321);
+        var resume=I(OpCodes.Ldarg_0);
+        // Suspend the existing six-face capture after each camera render until its GPU copy is ready.
+        Before(move,At(move,0xe),I(OpCodes.Ldloc_0),I(OpCodes.Ldc_I4_2),Instruction.Create(OpCodes.Beq,resume));
+        Before(move,read,I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,field("target")),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,field("pixels")),Call("FieldFrameTiming","ReadReflection"),
+            Instruction.Create(OpCodes.Stfld,current),I(OpCodes.Ldarg_0),I(OpCodes.Ldc_I4_2),Instruction.Create(OpCodes.Stfld,state),
+            I(OpCodes.Ldc_I4_1),I(OpCodes.Ret),resume,I(OpCodes.Ldc_I4_M1),Instruction.Create(OpCodes.Stfld,state),
+            I(OpCodes.Ldarg_0),I(OpCodes.Dup),Instruction.Create(OpCodes.Ldfld,field("brightness")),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,field("pixels")),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,field("next")),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,field("face")),Call("FieldFrameTiming","CopyReflectionFace"),
+            I(OpCodes.Add),Instruction.Create(OpCodes.Stfld,field("brightness")),Instruction.Create(OpCodes.Br,nextFace));
+    }
+
+    static void InstallWinterRoute()
+    {
+        var canyon=Type("TrainCanyon");
+        var setup=new[]{"RegionNames","RidgeColors","FloorColors","DayHaze","RidgeScale"}
+            .Select(name=>Instruction.Create(OpCodes.Ldsflda,canyon.Fields.Single(f=>f.Name==name))).ToList();
+        setup.Add(Call("FieldWinterRoute","Extend"));
+        End(M("TrainCanyon",".cctor"),setup.ToArray());
+        ReplaceBody(M("TrainCanyon","RegionAt"),I(OpCodes.Ldarg_0),Call("FieldWinterRoute","Region"));
+        ReplaceBody(M("TrainCanyon","RegionBlend"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldWinterRoute","Blend"));
+        var height=M("TrainCanyon","Height");
+        foreach(var ret in height.Body.Instructions.Where(i=>i.OpCode==OpCodes.Ret).ToArray())
+            Before(height,ret,I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldWinterRoute","Relief"));
+        var paint=M("TrainCanyon","PaintRegion");
+        var paints=paint.Body.Instructions.Where(i=>i.Operand is MethodReference r && r.Name=="SetPropertyBlock").ToArray();
+        if(paints.Length!=4) throw new Exception("Unrecognized canyon renderer layout");
+        foreach(var call in paints) {
+            Before(paint,call,I(OpCodes.Ldarg_2),I(call==paints.Last()?OpCodes.Ldc_I4_1:OpCodes.Ldc_I4_0));
+            call.OpCode=OpCodes.Call;call.Operand=Call("FieldWinterRoute","Paint").Operand;
+        }
+        foreach(var name in new[]{"AddTracksideShrubs","AddDesertScrub"}) {
+            var plant=M("TrainCanyon",name);
+            var first=plant.Body.Instructions[0];
+            Before(plant,first,Instruction.Create(OpCodes.Ldarg,plant.Parameters.Single(p=>p.Name=="id")),
+                Call("FieldWinterRoute","WinterChunk"),Instruction.Create(OpCodes.Brfalse,first),I(OpCodes.Ret));
+        }
+        foreach(var name in new[]{"AddServiceRoad","AddWeatheredOutcrops","AddCanyonScree","AddShoulderStones"}) {
+            var decor=M("TrainCanyon",name);var first=decor.Body.Instructions[0];
+            Before(decor,first,Instruction.Create(OpCodes.Ldarg,decor.Parameters.Single(p=>p.Name=="origin")),
+                Call("FieldWinterRoute","LakeAtChunkOrigin"),Instruction.Create(OpCodes.Brfalse,first),I(OpCodes.Ret));
+        }
+    }
+
     static void InstallStagedLoading()
     {
         var cleanup=M("GameBootstrap","DestroyWorld");
@@ -284,6 +339,43 @@ internal static class PatchPlayer
         periodic.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.DeclaringType.Name=="EngineerGraphics" && r.Name=="Apply")
             .Operand=Call("FieldFrameTiming","RefreshCameras").Operand;
         var preCull=M("BuiltinUltraCamera","OnPreCull");
+        InstallReflectionReadback();
+        InstallWinterRoute();
+        ReplaceBody(M("GameBootstrap","BuildForestTree"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldForest","Forest"));
+        ReplaceBody(M("GameBootstrap","BuildConifer"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldForest","Conifer"));
+        End(M("GameBootstrap","BuildTerrain"),I(OpCodes.Ldloc_0),Call("FieldForest","Ground"));
+        End(M("GameBootstrap","BuildWater"),I(OpCodes.Ldloc_1),Call("FieldForest","Water"));
+        End(road,Instruction.Create(OpCodes.Ldloc,road.Body.Variables[4]),Call("FieldForest","Road"));
+        End(M("MapLandscape","ApplyAtmosphere"),Call("FieldForest","Air"));
+        var viewPart=M("PlayerController","VPrim");
+        Before(viewPart,viewPart.Body.Instructions.Last(),I(OpCodes.Dup),I(OpCodes.Ldarg_1),
+            Instruction.Create(OpCodes.Ldarg,viewPart.Parameters.Single(p=>p.ParameterType.FullName=="UnityEngine.Color")),Call("FieldViewFinish","Apply"));
+        foreach(var method in new[]{M("DayNight","Apply"),M("DeathTrain","ApplyDesertAmbient"),M("DeathTrain","UpdateDesertLight")}) {
+            foreach(var instruction in method.Body.Instructions.ToArray()) {
+                if(!(instruction.Operand is MethodReference setterMethod)) continue;
+                if(setterMethod.DeclaringType.Name=="Light" && setterMethod.Name=="set_color")
+                    Before(method,instruction,Call("FieldCinematography","Sun"));
+                if(setterMethod.DeclaringType.Name=="RenderSettings" && setterMethod.Name=="set_fogColor")
+                    Before(method,instruction,Call("FieldCinematography","Haze"));
+                if(setterMethod.Name=="set_ambientEquatorColor" && method.Name!="UpdateDesertLight")
+                    Before(method,instruction,Call("FieldCinematography","Shadows"));
+            }
+        }
+        var apply=M("EngineerGraphics","Apply");
+        End(apply,Call("FieldFrameTiming","ReadCameraSettings"));
+        End(M("BuiltinUltraCamera","ApplyQuality"),Call("FieldFrameTiming","ReadCameraSettings"));
+        var cameraEntry=preCull.Body.Instructions[0];
+        var done=I(OpCodes.Ret);
+        Before(preCull,cameraEntry,Call("FieldFrameTiming","UseNativeOutput"),Instruction.Create(OpCodes.Brfalse,cameraEntry),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,Type("BuiltinUltraCamera").Fields.Single(f=>f.Name=="target")),
+            Instruction.Create(OpCodes.Brfalse,done),I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Call,M("BuiltinUltraCamera","ReleaseTarget")),done);
+        // Keep the save coroutine's end-of-frame capture, exception handling, slot writes and thumbnail invalidation.
+        var save=Type("GameRoot").NestedTypes.Single(t=>t.Name.StartsWith("<CaptureAndAutosave>")).Methods.Single(m=>m.Name=="MoveNext");
+        var capture=save.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.Name=="CaptureScreenshotAsTexture");
+        var leave=save.Body.Instructions.SkipWhile(i=>i!=capture).First(i=>i.OpCode==OpCodes.Leave_S || i.OpCode==OpCodes.Leave);
+        capture.Operand=Call("FieldFrameTiming","CaptureThumbnail").Operand;
+        capture.Next.OpCode=OpCodes.Stloc_2; capture.Next.Operand=null;
+        for(var i=capture.Next.Next;i!=leave;i=i.Next){i.OpCode=OpCodes.Nop;i.Operand=null;}
         var setter=preCull.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.Name=="set_depthTextureMode");
         var duplicate=setter.Previous.Previous.Previous.Previous;
         if(duplicate.OpCode!=OpCodes.Dup || setter.Previous.OpCode!=OpCodes.Or) throw new Exception("Unexpected depth request");
@@ -297,7 +389,7 @@ internal static class PatchPlayer
         Before(log,record,Call("FieldFrameTiming","RecordFrame"),Instruction.Create(OpCodes.Brtrue,record),I(OpCodes.Ret));
         // Queue after the caller finishes configuring new renderers. Preserve the result on the IL stack.
         foreach(var t in game.Types.SelectMany(Types)) {
-            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.4";
+            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.4.1";
             foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions.ToArray()) {
                 var target=i.Operand as MethodReference;
                 if(target!=null && (i.OpCode==OpCodes.Call || i.OpCode==OpCodes.Callvirt)) {
@@ -308,8 +400,16 @@ internal static class PatchPlayer
                     bool clone=target.DeclaringType.FullName=="UnityEngine.Object" && target.Name=="Instantiate";
                     if(primitive || renderer || clone) Before(m,i.Next,I(OpCodes.Dup),Call("FieldScene",clone?"Cloned":"Changed"));
                 }
-                if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
-                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.4");
+                if(i.OpCode==OpCodes.Ldstr) {
+                        switch((string)i.Operand){
+                            case "Пустынный рейс · 10 дней и 10 волн": i.Operand="Девять биомов · 10 дней и 10 волн";break;
+                            case "Desert run · 10 days and 10 waves": i.Operand="Nine biomes · 10 days and 10 waves";break;
+                            case "ПОЕЗД СМЕРТИ — пустынный перегон": i.Operand="ПОЕЗД СМЕРТИ — путь к бастиону";break;
+                            case "DEATH TRAIN — desert run": i.Operand="DEATH TRAIN — route to the bastion";break;
+                        }
+                    }
+                    if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
+                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.4.1");
             }
         }
         InstallStagedLoading();

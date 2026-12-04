@@ -22,7 +22,7 @@ if (!$Compiler) {
 if (!(Test-Path -LiteralPath $Compiler -PathType Leaf)) { throw 'Roslyn csc.exe is required' }
 $Destination=[IO.Path]::GetFullPath($Destination)
 $toolDir=Join-Path $Destination 'tools'
-$player=Join-Path $Destination 'Engineer Defense 5.7.4'
+$player=Join-Path $Destination 'Engineer Defense 5.7.4.1'
 $managed=Join-Path $player 'Zombie Engineer_Data/Managed'
 $original=Join-Path $toolDir 'Assembly-CSharp.dll'
 if (!(Test-Path -LiteralPath $original)) {
@@ -34,6 +34,22 @@ if (!(Test-Path -LiteralPath $original)) {
     Copy-Item -LiteralPath $OriginalAssembly -Destination $original
 }
 if ((Get-FileHash -LiteralPath $original).Hash -ne '0BAF2B37368A2F1DA4753488C7EE136B0872476B6BC3164079F2B7FDEBDFF745') { throw 'Wrong runtime' }
+# SerializedFile v22, BuildSettings (class 141, path ID 11). Its final field lists the Windows graphics devices.
+# Prefer D3D11 for frame presentation; keep D3D12 available for an explicit -force-d3d12 launch.
+$settings=Join-Path $player 'Zombie Engineer_Data/globalgamemanagers'
+$data=[IO.File]::ReadAllBytes($settings)
+$apiOffset=168056
+if([BitConverter]::ToInt32($data,$apiOffset) -ne 2){throw 'Unexpected graphics device count'}
+$reference=[byte[]]$data.Clone()
+[BitConverter]::GetBytes([int]18).CopyTo($reference,$apiOffset+4)
+[BitConverter]::GetBytes([int]2).CopyTo($reference,$apiOffset+8)
+$sha=[Security.Cryptography.SHA256]::Create()
+try {$digest=[BitConverter]::ToString($sha.ComputeHash($reference)).Replace('-','')}
+finally {$sha.Dispose()}
+if($digest -ne '8CAA904DC652677007CCF443BE6BE1C9601664FC3B27C86417C1C53169C9958E'){throw 'Unknown player BuildSettings payload'}
+[BitConverter]::GetBytes([int]2).CopyTo($data,$apiOffset+4)
+[BitConverter]::GetBytes([int]18).CopyTo($data,$apiOffset+8)
+[IO.File]::WriteAllBytes($settings,$data)
 $refs=@('mscorlib','System','System.Core','netstandard','UnityEngine','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.IMGUIModule','UnityEngine.PhysicsModule','UnityEngine.TextRenderingModule','UnityEngine.ParticleSystemModule','UnityEngine.InputLegacyModule','UnityEngine.ImageConversionModule','UnityEngine.ScreenCaptureModule') | ForEach-Object { '/reference:'+(Join-Path $managed "$_.dll") }
 $extension=Join-Path $managed 'EngineerDefense.FieldGameplay.dll'
 $sources=Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Field*.cs' | Select-Object -Expand FullName
@@ -44,10 +60,12 @@ if ($LASTEXITCODE) { throw 'Player integration compilation failed' }
 $reference=Join-Path $toolDir 'GameplayReference.dll'
 & $patcher $original --reference $reference $managed
 if ($LASTEXITCODE) { throw 'Compilation reference failed' }
-& $Compiler /nologo /nostdlib /deterministic /optimize /target:library "/out:$extension" "/reference:$reference" @refs @sources
+$art=Get-ChildItem -Path "$PSScriptRoot/Field*.jpg","$PSScriptRoot/Field*.png" | ForEach-Object {"/resource:"+$_.FullName+","+$_.Name}
+& $Compiler /nologo /nostdlib /deterministic /optimize /target:library "/out:$extension" "/reference:$reference" @art @refs @sources
 if ($LASTEXITCODE) { throw 'Gameplay compilation failed' }
 & $patcher $original $extension (Join-Path $managed 'Assembly-CSharp.dll') $managed
 if ($LASTEXITCODE) { throw 'Player integration failed' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ReleaseNotes.txt') -Destination $player -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ReleaseNotes.txt') -Destination (Join-Path $player 'README.txt') -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../docs/GAME-GUIDE-RU.md') -Destination $player -Force
 Write-Output $player

@@ -29,6 +29,51 @@ public sealed class FieldCheck : MonoBehaviour
         yield return null;
         var root=GetComponent<GameRoot>();
         Application.runInBackground=true;
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"-winter-check")>=0) {
+            ExportCatalogue();
+            root.StartDeathTrain();
+            yield return null;
+            var train=DeathTrain.Active;
+            var canyon=UnityEngine.Object.FindFirstObjectByType<TrainCanyon>();
+            Check(train && canyon,"active railway terrain");
+            var stream=typeof(TrainCanyon).GetMethod("LateUpdate",Flags);
+            foreach(int boundary in new[]{5000,20200,33000,48000,55500}) {
+                var delta=Vector3.forward*(boundary-2-train.Consist.position.z);
+                train.Consist.position+=delta;
+                if(!train.Player.transform.IsChildOf(train.Consist)) train.Player.transform.position+=delta;
+                train.SetTractionNotch(3);
+                train.Speed=12;
+                stream.Invoke(canyon,null);
+                float stop=Time.realtimeSinceStartup+8;
+                while(train.Consist.position.z<boundary && Time.realtimeSinceStartup<stop) yield return null;
+                Check(train.Consist.position.z>=boundary,"train crosses "+boundary);
+                var region=TrainCanyon.RegionAt(train.Consist.position.z);
+                Check(region==TrainCanyon.RegionAt(boundary) && region!=TrainCanyon.RegionAt(boundary-1),TrainCanyon.RegionName(region));
+                int chunk=Mathf.FloorToInt(boundary/320f)+1;
+                var active=(System.Collections.IDictionary)typeof(TrainCanyon).GetField("active",Flags).GetValue(canyon);
+                var pair=active[chunk];
+                var ground=(Transform)pair.GetType().GetField("Surface",Flags).GetValue(pair);
+                var block=new MaterialPropertyBlock();
+                ground.GetComponent<Renderer>().GetPropertyBlock(block);
+                var tile=block.GetTexture("_MainTex");
+                Check(region==4?!tile:tile && tile.name==(region==8?"Route ice fissures":"Route wind-packed snow"),"streamed surface "+region);
+                var ridge=pair.GetType().GetField("Left",Flags).GetValue(pair);
+                var collider=(MeshCollider)ridge.GetType().GetField("Collider",Flags).GetValue(ridge);
+                Check(collider && collider.sharedMesh && collider.sharedMesh.vertexCount>0,"streamed collision "+region);
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"-photos")>=0) {
+                    // Move to the middle of the biome, past its transition zone.
+                    var advance=Vector3.forward*1250;
+                    train.Consist.position+=advance;
+                    if(!train.Player.transform.IsChildOf(train.Consist))train.Player.transform.position+=advance;
+                    stream.Invoke(canyon,null);
+                    yield return null;
+                    var p0=train.Consist.position;
+                    var offset=region==7?new Vector3(-20,5,17):region==8?new Vector3(28,4,13):new Vector3(16,7,-26);
+                    FieldCameraCheck.Photo("rail-"+region,p0+offset,p0+new Vector3(0,3,-6));
+                }
+            }
+            yield break;
+        }
         var scene=GetComponent<FieldScene>();
         scene.enabled=false;
         int originalRate=Application.targetFrameRate, originalSync=QualitySettings.vSyncCount;
@@ -60,6 +105,21 @@ public sealed class FieldCheck : MonoBehaviour
         Application.targetFrameRate=originalRate;
         QualitySettings.vSyncCount=originalSync;
         var pc=PlayerController.All[0];
+        var mainCamera=Camera.main;
+        var effect=mainCamera.GetComponent<BuiltinUltraCamera>();
+        EngineerGraphics.Preset(false);mainCamera.Render();
+        Check(effect && !effect.IsRendering,"standard renders directly");
+        EngineerGraphics.RenderScale=.8f;EngineerGraphics.Apply();mainCamera.Render();
+        Check(effect.IsRendering,"custom resolution renders at requested scale");
+        EngineerGraphics.Preset(false);mainCamera.Render();
+        Check(!effect.IsRendering && mainCamera.targetTexture==null,"camera releases intermediate surface");
+        var save=(IEnumerator)typeof(GameRoot).GetMethod("CaptureAndAutosave",Flags).Invoke(root,new object[]{false});
+        Check(save.MoveNext() && save.Current is WaitForEndOfFrame,"pause schedules autosave");
+        yield return null;
+        Check(!save.MoveNext() && System.IO.File.Exists(SaveSystem.GdfPath(SaveSystem.CurrentSlot)),"pause saves slot");
+        var thumbnail=new Texture2D(1,1);
+        Check(thumbnail.LoadImage(System.IO.File.ReadAllBytes(SaveSystem.PngPath(SaveSystem.CurrentSlot))) && thumbnail.width==320 && thumbnail.height==180,"pause thumbnail round trip");
+        Destroy(thumbnail);
         var groups=(int[][])typeof(PlayerController).GetField("BuildCategoryItems",Flags).GetValue(null);
         int index=Array.IndexOf(groups[6],57);
         Check(index>=0,"MLRS present in heavy catalogue");
@@ -230,4 +290,27 @@ public sealed class FieldCheck : MonoBehaviour
         Check(GameObject.Find("Torso") && GameObject.Find("Head"),"zombie separates into physical limbs");
         yield return null;
     }
+
+    static void ExportCatalogue()
+    {
+        var rows=new System.Collections.Generic.List<string>();
+        for(int i=0;i<GameBootstrap.Maps.Length;i++) rows.Add("MAP\t"+GameBootstrap.Maps[i].name+"\t"+MapLandscape.Description(i));
+        var groups=(int[][])typeof(PlayerController).GetField("BuildCategoryItems",Flags).GetValue(null);
+        var desc=typeof(PlayerController).GetMethod("BDesc",Flags);
+        var name=typeof(PlayerController).GetMethod("BName",Flags);
+        var listed=new System.Collections.Generic.HashSet<int>();
+        for(int group=0;group<groups.Length;group++) foreach(int id in groups[group]) {
+            listed.Add(id);
+            var text=(string)desc.Invoke(null,new object[]{id});
+            rows.Add("BUILD\t"+group+"\t"+id+"\t"+name.Invoke(null,new object[]{id})+"\t"+(text??"").Replace('\n',' ').Replace('\r',' '));
+        }
+        var all=(string[])typeof(PlayerController).GetField("BuildNames",Flags).GetValue(null);
+        for(int id=0;id<all.Length;id++) if(!listed.Contains(id) && !String.IsNullOrEmpty(all[id]))
+            rows.Add("OTHER\t"+all[id]+"\t"+((string)desc.Invoke(null,new object[]{id})??"").Replace('\n',' '));
+        foreach(var item in DeathTrainCatalogue.Items) rows.Add("TRAIN\t"+DeathTrainCatalogue.Families[item.Family]+"\t"+item.Name+"\t"+item.MetalCost+"\t"+item.WireCost);
+        var guns=(System.Array)typeof(PlayerController).GetField("Guns",Flags).GetValue(null);
+        foreach(var gun in guns) rows.Add("GUN\t"+gun.GetType().GetField("name",Flags).GetValue(gun));
+        System.IO.File.WriteAllLines(System.IO.Path.Combine(PlayerPrefs.IsolatedDirectory(),"catalogue.tsv"),rows);
+    }
+
 }
