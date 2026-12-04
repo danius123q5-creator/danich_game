@@ -61,6 +61,9 @@ internal static class PatchPlayer
     {
         M("GameBootstrap","BuildTree").IsPublic=true;
         M("DeathTrain","CenterOfTrackAt").IsPublic=true;
+        M("DeathTrain","SpawnRocketeer").IsPublic=true;
+        M("TrainRocketeer","get_Shots").IsPublic=true;
+        Type("TrainRocketeer").Fields.Single(f=>f.Name=="nextShot").IsPublic=true;
         M("Buildable","RebuildVisual").IsPublic=true;
         M("WorldCuller","UpdateBody").IsPublic=true;
         Type("WorldCuller").Fields.Single(f=>f.Name=="lodMiddle").IsPublic=true;
@@ -105,6 +108,33 @@ internal static class PatchPlayer
             I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,field("next")),
             I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,field("face")),Call("FieldFrameTiming","CopyReflectionFace"),
             I(OpCodes.Add),Instruction.Create(OpCodes.Stfld,field("brightness")),Instruction.Create(OpCodes.Br,nextFace));
+    }
+
+    static void ExtendRailwayTo85Km()
+    {
+        const float extensionMeters=20000f;
+        var train=Type("DeathTrain");
+        foreach(var field in train.Fields.Where(f=>f.Name=="ResistanceGateZ" || f.Name=="ResistanceStopZ"))
+            field.Constant=(float)field.Constant+extensionMeters;
+        // The Mono player inlines these coordinates into gameplay and coroutine state machines.
+        var consumers=new[]{"UpdateResistanceApproach","SafeResistanceTravel","get_AtResistanceGate",
+            "BridgeSafeStationPosition","LoadRun","get_FinaleTravelEnd","FixedRouteIntersects",
+            "CollectRouteAlerts","BeginSupplyFlight"};
+        var methods=train.Methods.Where(m=>consumers.Contains(m.Name)).ToList();
+        foreach(var name in new[]{"ResistanceFinale","VerifyExpansion","VerifyTrainAlerts","CheckResistanceDistance","ValidateTrainCampaign"})
+        {
+            var machine=game.Types.SelectMany(Types).Single(t=>t.Name.StartsWith("<"+name+">"));
+            methods.Add(machine.Methods.Single(m=>m.Name=="MoveNext"));
+        }
+        foreach(var method in methods)
+            foreach(var i in method.Body.Instructions)
+                if(i.Operand is float z && z>=64480f && z<=65181f)
+                    i.Operand=z+extensionMeters;
+        foreach(var i in M("DeathTrain","DrawCampaignHud").Body.Instructions)
+            if(i.Operand is string label) i.Operand=label.Replace("65 000","85 000");
+        foreach(var method in methods)
+            foreach(var i in method.Body.Instructions)
+                if(i.Operand is string label) i.Operand=label.Replace("65km","85km").Replace("65000-m.png","85000-m.png");
     }
 
     static void InstallWinterRoute()
@@ -364,6 +394,14 @@ internal static class PatchPlayer
             .Operand=Call("FieldFrameTiming","RefreshCameras").Operand;
         var preCull=M("BuiltinUltraCamera","OnPreCull");
         InstallReflectionReadback();
+        var trainTick=M("DeathTrain","Update");
+        Before(trainTick,trainTick.Body.Instructions[0],I(OpCodes.Ldarg_0),Call("FieldCliffAmbush","Tick"));
+        var targeting=M("TrainRocketeer","SelectTarget");
+        foreach(var range in targeting.Body.Instructions.Where(i=>i.Operand is float f && f==62f).ToArray())
+            Before(targeting,range.Next,I(OpCodes.Ldarg_0),Call("FieldCliffAmbush","Range"));
+        var rocketTick=M("TrainRocketeer","Update");
+        Before(rocketTick,At(rocketTick,0x43),I(OpCodes.Ldarg_0),Call("FieldCliffAmbush","IsSentry"),Instruction.Create(OpCodes.Brtrue,At(rocketTick,0xfd)));
+        ExtendRailwayTo85Km();
         InstallWinterRoute();
         ReplaceBody(M("GameBootstrap","BuildForestTree"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldForest","Forest"));
         ReplaceBody(M("GameBootstrap","BuildConifer"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldForest","Conifer"));

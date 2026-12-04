@@ -70,6 +70,16 @@ public sealed class FieldCheck : MonoBehaviour
                 float stop=Time.realtimeSinceStartup+8;
                 while(train.Consist.position.z<boundary && Time.realtimeSinceStartup<stop) yield return null;
                 Check(train.Consist.position.z>=boundary,"train crosses "+boundary);
+                if(boundary==20200){
+                    Physics.SyncTransforms();
+                    var sentry=FieldCliffAmbush.Spawn(train,1) ?? FieldCliffAmbush.Spawn(train,-1);
+                    Check(sentry && sentry.transform.position.y>3,"partisan occupies elevated rock");
+                    var original=sentry.transform.position;
+                    var deadline=Time.realtimeSinceStartup+12;
+                    while(sentry && sentry.Shots==0 && Time.realtimeSinceStartup<deadline)yield return null;
+                    Debug.Log("Ambush check: alive="+(bool)sentry+" shots="+(sentry?sentry.Shots:-1)+" displacement="+(sentry?(sentry.transform.position-original).magnitude:-1));
+                    Check(sentry && sentry.Shots>0 && (sentry.transform.position-original).sqrMagnitude<.1f,"partisan fired rocket from fixed position");
+                }
                 var region=TrainCanyon.RegionAt(train.Consist.position.z);
                 Check(region==TrainCanyon.RegionAt(boundary) && region!=TrainCanyon.RegionAt(boundary-1),TrainCanyon.RegionName(region));
                 int chunk=Mathf.FloorToInt(boundary/320f)+1;
@@ -95,6 +105,17 @@ public sealed class FieldCheck : MonoBehaviour
                     FieldCameraCheck.Photo("rail-"+region,p0+offset,p0+new Vector3(0,3,-6));
                 }
             }
+            var gate=trainType.GetProperty("AtResistanceGate",Flags);
+            var safe=trainType.GetMethod("SafeResistanceTravel",Flags);
+            train.Consist.position=Vector3.forward*64944;
+            Check((float)safe.Invoke(train,new object[]{65020f})==65020f,"train can drive through the old 65 km finish");
+            train.Consist.position=Vector3.forward*65000;
+            Check(!(bool)gate.GetValue(train,null),"no finale at 65 km");
+            train.Consist.position=Vector3.forward*84945;
+            trainType.GetMethod("UpdateResistanceApproach",Flags).Invoke(train,null);
+            Check((bool)gate.GetValue(train,null),"bastion approach at 85 km");
+            var finaleEnd=(float)trainType.GetProperty("FinaleTravelEnd",Flags).GetValue(train,null);
+            Check(finaleEnd>=85000 && finaleEnd<85200,"final train movement clears the 85 km gate");
             yield break;
         }
         var scene=GetComponent<FieldScene>();
