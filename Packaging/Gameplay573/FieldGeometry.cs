@@ -17,6 +17,28 @@ public static class FieldGeometry
 {
     static readonly Plane[] planes=new Plane[6];
     static readonly Dictionary<Buildable,FieldBounds> buildings=new Dictionary<Buildable,FieldBounds>();
+    static readonly Dictionary<MeshFilter,Collider> surfaces=new Dictionary<MeshFilter,Collider>();
+    static readonly List<MeshFilter> registered=new List<MeshFilter>();
+    static int sweep;
+    internal static Collider Surface(MeshFilter mesh)
+    {
+        Collider c;
+        return mesh && surfaces.TryGetValue(mesh,out c)?c:null;
+    }
+    static void Register(MeshFilter mesh,Collider collider)
+    {
+        if(!surfaces.ContainsKey(mesh)) registered.Add(mesh);
+        surfaces[mesh]=collider;
+    }
+    static BreakablePart Damageable(MeshFilter mesh)
+    {
+        var collider=Surface(mesh);
+        if(!collider) return null;
+        if(mesh.TryGetComponent<BreakablePart>(out var existing)) return existing;
+        var part=mesh.gameObject.AddComponent<BreakablePart>();
+        part.Init(mesh,collider);
+        return part;
+    }
     static Matrix4x4 viewProjection;
     static Camera currentCamera;
     static int viewRevision;
@@ -60,14 +82,15 @@ public static class FieldGeometry
         if(b.Building) visual.localScale=scale/.3f;
         var bounds=b.GetComponent<FieldBounds>() ?? b.gameObject.AddComponent<FieldBounds>();
         var all=new Bounds(Vector3.zero,Vector3.one*.1f);
+        var inverse=b.transform.worldToLocalMatrix;
         var meshes=visual.GetComponentsInChildren<MeshFilter>(true);
         foreach(var f in meshes) {
             if(!f.sharedMesh) continue;
             var mb=f.sharedMesh.bounds;
-            for(int i=0;i<8;i++) {
-                Vector3 p=mb.center+Vector3.Scale(mb.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
-                all.Encapsulate(b.transform.InverseTransformPoint(f.transform.TransformPoint(p)));
-            }
+            var toBuilding=inverse*f.transform.localToWorldMatrix;
+            var e=mb.extents;
+            var extent=Abs(toBuilding.MultiplyVector(Vector3.right*e.x))+Abs(toBuilding.MultiplyVector(Vector3.up*e.y))+Abs(toBuilding.MultiplyVector(Vector3.forward*e.z));
+            all.Encapsulate(new Bounds(toBuilding.MultiplyPoint3x4(mb.center),2*extent));
         }
         bounds.local=all;
         bounds.owner=b; bounds.testedView=-1; buildings[b]=bounds;
@@ -97,13 +120,13 @@ public static class FieldGeometry
         if(!GameBootstrap.World || !renderer.transform.IsChildOf(GameBootstrap.World)) return;
         var f=renderer.GetComponent<MeshFilter>();
         var c=renderer.GetComponent<Collider>();
-        if(!f || !f.sharedMesh || !c || !c.enabled || c.isTrigger || f.GetComponent<BreakablePart>()) return;
+        if(!f || !f.sharedMesh || !c || !c.enabled || c.isTrigger || Surface(f)) return;
         if(c is CharacterController || f.GetComponentInParent<Buildable>() || f.GetComponentInParent<PlayerController>()
             || f.GetComponentInParent<Zombie>() || f.GetComponentInParent<Rigidbody>()) return;
         // Terrain has its own continuous heightfield, digging and navigation.
         if(renderer.bounds.size.sqrMagnitude>180*180 || renderer.gameObject.layer==2) return;
         if(c is MeshCollider || (c is BoxCollider && f.sharedMesh.name=="Cube")) {
-            f.gameObject.AddComponent<BreakablePart>().Init(f,c);
+            Register(f,c);
         } else AddHull(f);
     }
 
@@ -122,41 +145,40 @@ public static class FieldGeometry
     static void AddHull(MeshFilter f)
     {
         var mesh=f.sharedMesh;
-        if(!mesh || !f.GetComponent<MeshRenderer>() || f.GetComponent<TextMesh>() || f.GetComponent<BreakablePart>()) return;
+        if(!mesh || !f.GetComponent<MeshRenderer>() || f.GetComponent<TextMesh>() || Surface(f)) return;
         foreach(var old in f.GetComponents<Collider>()) {
             if(old.isTrigger) continue;
             old.enabled=false;
             Object.Destroy(old);
         }
-        // A primitive model may already have scheduled its original collider for removal.
-        // Give the collision geometry its own child so it survives end-of-frame destruction.
-        var hull=new GameObject("Surface collider");
-        hull.layer=f.gameObject.layer;
-        hull.transform.SetParent(f.transform,false);
+        // Destroy targets the old component, so the new collider can share the mesh transform.
+        // This avoids inserting a child into the entire world hierarchy for every model part.
+        var hull=f.gameObject;
         Collider c;
         if(mesh.name=="Cube") {
             var box=hull.AddComponent<BoxCollider>(); box.center=mesh.bounds.center; box.size=mesh.bounds.size; c=box;
         } else {
-            var mc=hull.AddComponent<MeshCollider>(); mc.sharedMesh=mesh;
+            var mc=hull.AddComponent<MeshCollider>();
+            if(mc.sharedMesh!=mesh) mc.sharedMesh=mesh;
             if(hull.GetComponentInParent<Rigidbody>()) mc.convex=true;
             c=mc;
         }
-        f.gameObject.AddComponent<BreakablePart>().Init(f,c);
+        Register(f,c);
     }
 
     public static void Hit(RaycastHit hit)
     {
         if(!hit.collider) return;
-        var p=hit.collider.GetComponentInParent<BreakablePart>();
+        var p=Damageable(hit.collider.GetComponent<MeshFilter>());
         if(p) p.Carve(hit.point,.42f);
     }
 
-    struct BlastJob { public BreakablePart part; public Vector3 point; public float radius; }
+    struct BlastJob { public MeshFilter mesh; public Vector3 point; public float radius; }
     static readonly Queue<BlastJob> pending=new Queue<BlastJob>();
-    static readonly HashSet<BreakablePart> unique=new HashSet<BreakablePart>();
+    static readonly HashSet<MeshFilter> unique=new HashSet<MeshFilter>();
     static Collider[] nearby=new Collider[128];
     public static int PendingBlasts { get { return pending.Count; } }
-    public static void ClearBlasts() { pending.Clear(); unique.Clear(); }
+    public static void ClearBlasts() { pending.Clear(); unique.Clear(); surfaces.Clear();registered.Clear();sweep=0; }
     public static void Blast(Vector3 point,float radius)
     {
         int count;
@@ -164,19 +186,28 @@ public static class FieldGeometry
         while((count=Physics.OverlapSphereNonAlloc(point,radius,nearby,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==nearby.Length)
             System.Array.Resize(ref nearby,nearby.Length*2);
         for(int i=0;i<count;i++) {
-            var p=nearby[i].GetComponentInParent<BreakablePart>();
+            var p=nearby[i].GetComponent<MeshFilter>();
             nearby[i]=null;
-            if(p && unique.Add(p)) pending.Enqueue(new BlastJob{part=p,point=point,radius=radius});
+            if(Surface(p) && unique.Add(p)) pending.Enqueue(new BlastJob{mesh=p,point=point,radius=radius});
         }
         unique.Clear();
     }
     public static void FlushBlasts()
     {
+        for(int i=0;i<8 && registered.Count>0;i++) {
+            if(sweep>=registered.Count) sweep=0;
+            var mesh=registered[sweep];
+            if(mesh){sweep++;continue;}
+            surfaces.Remove(mesh);
+            registered[sweep]=registered[registered.Count-1];
+            registered.RemoveAt(registered.Count-1);
+        }
         if(pending.Count==0) return;
         long until=System.Diagnostics.Stopwatch.GetTimestamp()+System.Diagnostics.Stopwatch.Frequency/1000;
         do {
             var job=pending.Dequeue();
-            if(job.part) job.part.Carve(job.point,job.radius);
+            var part=Damageable(job.mesh);
+            if(part) part.Carve(job.point,job.radius);
         } while(pending.Count>0 && System.Diagnostics.Stopwatch.GetTimestamp()<until);
     }
 }

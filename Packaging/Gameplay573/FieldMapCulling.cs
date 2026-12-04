@@ -79,7 +79,7 @@ public sealed class FieldMapCulling : MonoBehaviour
     void LateUpdate()
     {
         var cam=Camera.main;
-        if(!cam || !GameRoot.IsPlaying || items.Count==0) return;
+        if(!cam || (!GameRoot.IsPlaying && !FieldLoad.Active) || items.Count==0) return;
         if(cursor==0 && Time.unscaledTime<nextCycle) return;
         if(cursor==0) nextCycle=Time.unscaledTime+.10f;
         GeometryUtility.CalculateFrustumPlanes(cam,planes);

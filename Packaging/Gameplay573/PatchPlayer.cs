@@ -57,6 +57,113 @@ internal static class PatchPlayer
         foreach(var child in t.NestedTypes) foreach(var nested in Types(child)) yield return nested;
     }
 
+    static void ExposeLoadingMethods()
+    {
+        M("GameBootstrap","BuildTree").IsPublic=true;
+        M("Buildable","RebuildVisual").IsPublic=true;
+        M("WorldCuller","UpdateBody").IsPublic=true;
+        Type("WorldCuller").Fields.Single(f=>f.Name=="lodMiddle").IsPublic=true;
+        Type("Buildable").Fields.Single(f=>f.Name=="visualLevel").IsPublic=true;
+        foreach(var f in Type("GameRoot").Fields.Where(f=>f.Name=="loadStage" || f.Name=="loadProgress")) f.IsPublic=true;
+        var culler=Type("WorldCuller");
+        var tick=M("WorldCuller","Tick");
+        var entry=culler.NestedTypes.Single(t=>t.Name=="Entry");
+        var prime=new MethodDefinition("PrimeBuilding",MethodAttributes.Public|MethodAttributes.HideBySig,game.TypeSystem.Void);
+        prime.Parameters.Add(new ParameterDefinition("building",ParameterAttributes.None,Type("Buildable")));
+        culler.Methods.Add(prime);
+        var local=new VariableDefinition(entry);
+        prime.Body.Variables.Add(local);
+        var recache=I(OpCodes.Ldarg_0);
+        var il=prime.Body.GetILProcessor();
+        foreach(var i in new[]{I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,culler.Fields.Single(f=>f.Name=="map")),
+            I(OpCodes.Ldarg_1),Instruction.Create(OpCodes.Ldloca,local),Instruction.Create(OpCodes.Callvirt,(MethodReference)At(tick,0x2f8).Operand),
+            Instruction.Create(OpCodes.Brtrue,recache),Instruction.Create(OpCodes.Newobj,entry.Methods.Single(m=>m.IsConstructor)),
+            I(OpCodes.Stloc_0),I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,culler.Fields.Single(f=>f.Name=="map")),
+            I(OpCodes.Ldarg_1),I(OpCodes.Ldloc_0),Instruction.Create(OpCodes.Callvirt,(MethodReference)At(tick,0x310).Operand),
+            recache,I(OpCodes.Ldarg_1),I(OpCodes.Ldloc_0),Instruction.Create(OpCodes.Call,M("WorldCuller","Recache")),I(OpCodes.Ret)}) il.Append(i);
+    }
+
+    static void InstallStagedLoading()
+    {
+        var cleanup=M("GameBootstrap","DestroyWorld");
+        Before(cleanup,cleanup.Body.Instructions[0],Call("FieldGeometry","ClearBlasts"));
+        var asyncStart=M("GameRoot","StartDefenseWithLoading");
+        var coroutine=asyncStart.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.Name=="StartCoroutine");
+        Before(asyncStart,coroutine,Call("FieldLoad","Wrap"));
+        var slot=M("GameRoot","LoadSlot");
+        var slotStart=slot.Body.Instructions[0];
+        Before(slot,slotStart,I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Call,M("GameRoot","get_LoadingWorld")),
+            Instruction.Create(OpCodes.Brfalse,slotStart),I(OpCodes.Ret));
+        slot.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.Name=="StartGame").Operand=asyncStart;
+        var world=M("GameBootstrap","BuildWorld");
+        world.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.Name=="BuildTree").Operand=Call("FieldLoad","TreeAt").Operand;
+
+        var iterator=Type("GameRoot").NestedTypes.Single(t=>t.Name.StartsWith("<LoadOrdinaryWorld>"));
+        var move=iterator.Methods.Single(m=>m.Name=="MoveNext");
+        // The initial yield already presents the loading overlay. No fixed delay is necessary.
+        At(move,0x6b).Operand=0f;
+        var state=iterator.Fields.Single(f=>f.Name=="<>1__state");
+        var current=iterator.Fields.Single(f=>f.Name=="<>2__current");
+        var ready=At(move,0x18d);
+        var resume=I(OpCodes.Ldarg_0);
+        var play=I(OpCodes.Ldloc_1);
+        var dispatch=move.Body.Instructions.Single(i=>i.OpCode==OpCodes.Switch);
+        var targets=(Instruction[])dispatch.Operand;
+        dispatch.Operand=targets.Concat(new[]{resume}).ToArray();
+        // Keep every original branch into the ready block pointing at the new yield.
+        ready.OpCode=OpCodes.Nop;
+        Before(move,ready.Next,Call("FieldLoad","get_Active"),Instruction.Create(OpCodes.Brfalse,play),
+            I(OpCodes.Ldarg_0),I(OpCodes.Ldloc_1),Call("FieldLoad","Prepare"),Instruction.Create(OpCodes.Stfld,current),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldc_I4,targets.Length),Instruction.Create(OpCodes.Stfld,state),I(OpCodes.Ldc_I4_1),I(OpCodes.Ret),
+            resume,I(OpCodes.Ldc_I4_M1),Instruction.Create(OpCodes.Stfld,state),play);
+        // A normal frame boundary also works in minimized and automated players.
+        foreach(var wait in move.Body.Instructions.Where(i=>i.OpCode==OpCodes.Newobj && ((MethodReference)i.Operand).DeclaringType.Name=="WaitForEndOfFrame")){
+            wait.OpCode=OpCodes.Ldnull;wait.Operand=null;
+        }
+        foreach(var t in game.Types) {
+            var parent=t;
+            while(parent!=null && parent.Name!="Buildable") parent=game.Types.FirstOrDefault(v=>v.FullName==parent.BaseType?.FullName);
+            if(parent==null && t.Name!="WorldCuller" && t.Name!="PlayerController" && t.Name!="GameManager") continue;
+            foreach(var routine in t.Methods.Where(m=>m.HasBody && (m.Name=="Update" || m.Name=="FixedUpdate" || m.Name=="LateUpdate"))) {
+                var first=routine.Body.Instructions[0];
+                Before(routine,first,Call("FieldLoad","get_Active"),Instruction.Create(OpCodes.Brfalse,first),I(OpCodes.Ret));
+            }
+        }
+    }
+
+    static void Music(bool reference)
+    {
+        var music=Type("GameMusic");
+        var start=M("GameMusic","Start");start.IsPublic=true;
+        var awake=M("EngineerMenuMusic","Awake");awake.IsPublic=true;
+        M("GameMusic","ToClip").IsPublic=true;
+        string[] builders={"BuildEngineerMenuTrack","BuildCalmTrack","BuildCombatTrack"};
+        string[] methods={"MenuSamples","CalmSamples","CombatSamples"};
+        for(int i=0;i<builders.Length;i++) {
+            var original=M("GameMusic",builders[i]);
+            var synth=new MethodDefinition(methods[i],MethodAttributes.Public|MethodAttributes.Static,new ArrayType(game.TypeSystem.Single));
+            music.Methods.Add(synth);
+            if(reference) {ReplaceBody(synth,I(OpCodes.Ldnull));continue;}
+            // These generators use only local arrays, static math and the soundtrack's own PRNG.
+            if(original.Body.Instructions.Any(x=>x.OpCode==OpCodes.Ldarg_0)) throw new Exception(original.FullName);
+            synth.Body=original.Body;
+            var clip=synth.Body.Instructions.Single(x=>x.Operand is MethodReference r && r.Name=="ToClip");
+            clip.Previous.OpCode=OpCodes.Nop;clip.Previous.Operand=null;clip.OpCode=OpCodes.Nop;clip.Operand=null;
+            ReplaceBody(original,Instruction.Create(OpCodes.Ldc_I4,i),Call("FieldScore","Clip"));
+        }
+        if(reference) return;
+        var guard=At(awake,0x2c);
+        Before(awake,guard,I(OpCodes.Ldarg_0),Call("FieldScore","MenuReady"),Instruction.Create(OpCodes.Brtrue,guard),I(OpCodes.Ret));
+        var first=start.Body.Instructions[0];
+        Before(start,first,I(OpCodes.Ldarg_0),Call("FieldScore","GameReady"),Instruction.Create(OpCodes.Brtrue,first),I(OpCodes.Ret));
+        foreach(var t in new[]{"EngineerMenuMusic","GameMusic"}) {
+            var update=M(t,"Update");var entry=update.Body.Instructions[0];
+            var source=t=="GameMusic"?Instruction.Create(OpCodes.Ldfld,music.Fields.Single(f=>f.Name=="_calm")):
+                Instruction.Create(OpCodes.Call,M(t,"get_Source"));
+            Before(update,entry,I(OpCodes.Ldarg_0),source,Instruction.Create(OpCodes.Brtrue,entry),I(OpCodes.Ret));
+        }
+    }
+
     public static void Main(string[] args)
     {
         var resolver=new DefaultAssemblyResolver();
@@ -64,8 +171,10 @@ internal static class PatchPlayer
         game=ModuleDefinition.ReadModule(args[0],new ReaderParameters{AssemblyResolver=resolver});
         foreach(var entry in new[]{M("Effects","Fireball"),M("Effects","Shockwave"),M("Effects","SmokePlume"),M("Zombie","get_Defeated")})
             entry.IsPublic=true;
-        if(args[1]=="--reference") { game.Write(args[2]); return; }
+        ExposeLoadingMethods();
+        if(args[1]=="--reference") { Music(true);game.Write(args[2]); return; }
         extension=ModuleDefinition.ReadModule(args[1]);
+        Music(false);
         var gate=M("SingleGameInstanceGate","Check");
         var first=gate.Body.Instructions[0];
         Before(gate,first,Call("FieldFrameTiming","IsIsolatedCheck"),Instruction.Create(OpCodes.Brfalse,first),I(OpCodes.Ret));
@@ -188,7 +297,7 @@ internal static class PatchPlayer
         Before(log,record,Call("FieldFrameTiming","RecordFrame"),Instruction.Create(OpCodes.Brtrue,record),I(OpCodes.Ret));
         // Queue after the caller finishes configuring new renderers. Preserve the result on the IL stack.
         foreach(var t in game.Types.SelectMany(Types)) {
-            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.3.2";
+            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.3.3";
             foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions.ToArray()) {
                 var target=i.Operand as MethodReference;
                 if(target!=null && (i.OpCode==OpCodes.Call || i.OpCode==OpCodes.Callvirt)) {
@@ -200,9 +309,10 @@ internal static class PatchPlayer
                     if(primitive || renderer || clone) Before(m,i.Next,I(OpCodes.Dup),Call("FieldScene",clone?"Cloned":"Changed"));
                 }
                 if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
-                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.3.2");
+                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.3.3");
             }
         }
+        InstallStagedLoading();
         // Additional factory callbacks can push an existing short branch past its signed-byte range.
         var longBranches=typeof(OpCodes).GetFields().Where(f=>f.FieldType==typeof(OpCode))
             .Select(f=>(OpCode)f.GetValue(null)).ToDictionary(op=>op.Name);

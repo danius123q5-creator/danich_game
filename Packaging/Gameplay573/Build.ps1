@@ -22,7 +22,7 @@ if (!$Compiler) {
 if (!(Test-Path -LiteralPath $Compiler -PathType Leaf)) { throw 'Roslyn csc.exe is required' }
 $Destination=[IO.Path]::GetFullPath($Destination)
 $toolDir=Join-Path $Destination 'tools'
-$player=Join-Path $Destination 'Engineer Defense 5.7.3.2'
+$player=Join-Path $Destination 'Engineer Defense 5.7.3.3'
 $managed=Join-Path $player 'Zombie Engineer_Data/Managed'
 $original=Join-Path $toolDir 'Assembly-CSharp.dll'
 if (!(Test-Path -LiteralPath $original)) {
@@ -34,7 +34,7 @@ if (!(Test-Path -LiteralPath $original)) {
     Copy-Item -LiteralPath $OriginalAssembly -Destination $original
 }
 if ((Get-FileHash -LiteralPath $original).Hash -ne '0BAF2B37368A2F1DA4753488C7EE136B0872476B6BC3164079F2B7FDEBDFF745') { throw 'Wrong runtime' }
-$refs=@('mscorlib','System','System.Core','netstandard','UnityEngine','UnityEngine.CoreModule','UnityEngine.IMGUIModule','UnityEngine.PhysicsModule','UnityEngine.TextRenderingModule','UnityEngine.ParticleSystemModule','UnityEngine.InputLegacyModule','UnityEngine.ImageConversionModule','UnityEngine.ScreenCaptureModule') | ForEach-Object { '/reference:'+(Join-Path $managed "$_.dll") }
+$refs=@('mscorlib','System','System.Core','netstandard','UnityEngine','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.IMGUIModule','UnityEngine.PhysicsModule','UnityEngine.TextRenderingModule','UnityEngine.ParticleSystemModule','UnityEngine.InputLegacyModule','UnityEngine.ImageConversionModule','UnityEngine.ScreenCaptureModule') | ForEach-Object { '/reference:'+(Join-Path $managed "$_.dll") }
 $extension=Join-Path $managed 'EngineerDefense.FieldGameplay.dll'
 $sources=Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Field*.cs' | Select-Object -Expand FullName
 Copy-Item -LiteralPath $Cecil -Destination (Join-Path $toolDir 'Mono.Cecil.dll') -Force

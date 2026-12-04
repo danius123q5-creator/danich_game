@@ -114,15 +114,18 @@ public sealed class FieldScene : MonoBehaviour
 {
     static FieldScene instance;
     bool menuRateActive;
-    int previousRate, previousVSync;
+    int previousRate, previousVSync, menuLimit;
 
     void UpdateMenuRate()
     {
         if(!GameRoot.InMenu) { RestoreFrameRate(); return; }
-        if(menuRateActive) return;
-        previousRate=Application.targetFrameRate;
-        previousVSync=QualitySettings.vSyncCount;
-        int limit=30;
+        int limit=GameRoot.Instance.LoadingWorld?60:30;
+        if(menuRateActive && menuLimit==limit) return;
+        if(!menuRateActive) {
+            previousRate=Application.targetFrameRate;
+            previousVSync=QualitySettings.vSyncCount;
+        }
+        menuLimit=limit;
         if(previousVSync>0) {
             double refresh=Screen.currentResolution.refreshRateRatio.value;
             if(refresh>0) limit=Mathf.Clamp((int)(refresh/previousVSync+0.01),1,limit);
@@ -203,6 +206,7 @@ public sealed class FieldScene : MonoBehaviour
     }
     void OnDestroy()
     {
+        FieldLoad.Cancel(GetComponent<GameRoot>());
         SceneManager.sceneLoaded-=LoadScene;
         if(instance==this) {instance=null; FieldGeometry.ClearBlasts();}
     }

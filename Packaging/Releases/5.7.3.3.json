@@ -1,0 +1,10 @@
+{
+  "version": "5.7.3.3",
+  "base_commit": "eb04120c29bd3d15fe75d4252735315cc76d48c7",
+  "runtime_sha256": "4bed0807f0cf8ca9cb06707e9e1f5ec86d5c5d94ed14a3fba96c91091ae8a7d7",
+  "assets_sha256": {
+    "EngineerDefense_5.7.3.3_Windows_x64.zip": "65f2e613eb055479c2ee00911b7b087705576e2774f0e9df73c1efe0f39eaa19",
+    "SHA256SUMS_5.7.3.3.txt": "b2f0d51be3fd5add43af288820257b398899df744bedd2de169ebf56f2bf8dff",
+    "ZombieShooterSetup_5.7.3.3.exe": "9ff93fc0ea975b1bfeee1d38a8882378e0470c6b9c53adc8eeddcdc52fb2f6d7"
+  }
+}

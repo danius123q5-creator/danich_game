@@ -48,6 +48,13 @@ public sealed class FieldCheck : MonoBehaviour
         float timeout=Time.realtimeSinceStartup+90;
         while((PlayerController.All.Count==0 || !GameRoot.IsPlaying) && Time.realtimeSinceStartup<timeout) yield return null;
         Check(PlayerController.All.Count>0 && GameRoot.IsPlaying,"defense gameplay started");
+        var music=UnityEngine.Object.FindFirstObjectByType<GameMusic>();
+        var menuMusic=UnityEngine.Object.FindFirstObjectByType<EngineerMenuMusic>();
+        double musicDeadline=Time.realtimeSinceStartupAsDouble+8;
+        while(music && music.GetComponents<AudioSource>().Length<2 && Time.realtimeSinceStartupAsDouble<musicDeadline) yield return null;
+        var tracks=music.GetComponents<AudioSource>();
+        Check(tracks.Length==2 && Array.TrueForAll(tracks,s=>s.clip && s.clip.samples>0),"calm and combat scores initialized");
+        Check(menuMusic && menuMusic.GetComponent<AudioSource>().clip.samples>0,"menu score initialized");
         yield return null;
         Check(Application.targetFrameRate==90 && QualitySettings.vSyncCount==0,"game restores previous frame limit");
         Application.targetFrameRate=originalRate;
@@ -71,8 +78,8 @@ public sealed class FieldCheck : MonoBehaviour
         GameBootstrap.SetColor(later,Color.gray);
         FieldScene.Changed(later); // Equivalent to the factory hook on a late-created primitive.
         var materialDeadline=Time.realtimeSinceStartup+12;
-        while(!later.GetComponent<BreakablePart>() && Time.realtimeSinceStartup<materialDeadline) yield return null;
-        Check(later.GetComponent<BreakablePart>() && later.GetComponent<Renderer>().sharedMaterial.name.StartsWith("Field572/"),
+        while(!FieldGeometry.Surface(later.GetComponent<MeshFilter>()) && Time.realtimeSinceStartup<materialDeadline) yield return null;
+        Check(FieldGeometry.Surface(later.GetComponent<MeshFilter>()) && later.GetComponent<Renderer>().sharedMaterial.name.StartsWith("Field572/"),
             "new scenery receives collision and texture after initial scene load");
         Destroy(later);
         Check(!TravelerMode.HasSavedRun && !(bool)typeof(GameRoot).GetMethod("StartTraveler",Flags).Invoke(root,new object[]{false}),"Traveler routes removed");
@@ -90,7 +97,7 @@ public sealed class FieldCheck : MonoBehaviour
         yield return null;
         yield return null;
         Check(tower.GetComponentInChildren<Worksite>()!=null,"construction tools");
-        Check(tower.GetComponentInChildren<BreakablePart>()!=null,"tower mesh physics");
+        Check(Array.Exists(tower.GetComponentsInChildren<MeshFilter>(),m=>FieldGeometry.Surface(m)),"tower mesh physics");
         tower.LoadState(1,600,0);
         Time.timeScale=3;
         yield return new WaitForSeconds(2);
@@ -110,7 +117,7 @@ public sealed class FieldCheck : MonoBehaviour
             var entry=scenery[prop.gameObject];
             var cardField=entry.GetType().GetField("card",Flags);
             var meshRenderer=prop.GetComponentInChildren<MeshRenderer>();
-            var collider=prop.GetComponentInChildren<BreakablePart>().GetComponentInChildren<Collider>();
+            var collider=FieldGeometry.Surface(meshRenderer.GetComponent<MeshFilter>());
             Bounds bounds=FieldMapCulling.WorldBounds(meshRenderer);
             foreach(var mr in prop.GetComponentsInChildren<MeshRenderer>()) bounds.Encapsulate(FieldMapCulling.WorldBounds(mr));
             foreach(float distance in new[]{64f,66f,-40f,CullingSettings.Radius+30f,60f}) {
@@ -146,6 +153,7 @@ public sealed class FieldCheck : MonoBehaviour
             }
         }
         observer.tag="Untagged";observer.enabled=false;camera.tag="MainCamera";Destroy(observer.gameObject);
+        yield return null;
         var position=tower.transform.position;
         var culler=UnityEngine.Object.FindFirstObjectByType<WorldCuller>();
         var tick=typeof(WorldCuller).GetMethod("Tick",Flags);
@@ -156,7 +164,8 @@ public sealed class FieldCheck : MonoBehaviour
             Check(WorldCuller.FullModelDistance==65f,"65 m sprite threshold at LOD "+setting);
         }
         EngineerGraphics.Lod=lod;
-        var renderer=tower.GetComponentInChildren<MeshRenderer>();
+        var surface=Array.Find(tower.GetComponentsInChildren<MeshFilter>(),m=>FieldGeometry.Surface(m));
+        var renderer=surface.GetComponent<MeshRenderer>();
         foreach(float distance in new[]{64.5f,65.5f,64.5f}) {
             tower.transform.position=camera.transform.position+camera.transform.forward*distance;
             tick.Invoke(culler,null);
@@ -187,8 +196,11 @@ public sealed class FieldCheck : MonoBehaviour
         Check(!Array.Exists(hits,h=>h.collider.GetComponentInParent<WatchTower>()==tower),"open sightline between tower supports");
         var supportRay=Physics.RaycastAll(tower.transform.position+new Vector3(2.1f,2,-6),Vector3.forward,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
         Check(Array.Exists(supportRay,h=>h.collider.GetComponentInParent<WatchTower>()==tower),"tower post remains solid");
-        var part=tower.GetComponentInChildren<BreakablePart>();
-        var mesh=part.GetComponent<MeshFilter>();
+        var hit=Array.Find(supportRay,h=>h.collider.GetComponentInParent<WatchTower>()==tower);
+        FieldGeometry.Hit(hit);
+        var mesh=hit.collider.GetComponent<MeshFilter>();
+        var part=mesh.GetComponent<BreakablePart>();
+        Check(part,"first impact activates voxel damage on the hit mesh");
         part.Carve(mesh.transform.TransformPoint(mesh.sharedMesh.bounds.center),.9f);
         Check(!mesh.sharedMesh || mesh.sharedMesh.name=="Damaged surface","voxel mesh carved");
         var battery=UnityEngine.Object.FindFirstObjectByType<ClusterBattery>();
