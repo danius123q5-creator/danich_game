@@ -28,12 +28,30 @@ public sealed class FieldCheck : MonoBehaviour
     {
         yield return null;
         var root=GetComponent<GameRoot>();
+        Application.runInBackground=true;
+        var scene=GetComponent<FieldScene>();
+        scene.enabled=false;
+        int originalRate=Application.targetFrameRate, originalSync=QualitySettings.vSyncCount;
+        Application.targetFrameRate=90;
+        QualitySettings.vSyncCount=0;
+        scene.enabled=true;
+        yield return new WaitForSecondsRealtime(1);
+        Check(GameRoot.InMenu && Application.targetFrameRate==30,"menu frame limit active");
+        double startTime=Time.realtimeSinceStartupAsDouble;
+        int frames=0;
+        do { yield return null; frames++; } while(Time.realtimeSinceStartupAsDouble-startTime<4);
+        double fps=frames/(Time.realtimeSinceStartupAsDouble-startTime);
+        Check(frames>=2 && fps<=33,"menu measured FPS "+fps.ToString("F1",System.Globalization.CultureInfo.InvariantCulture));
         GameRoot.Sandbox=true;
         GameBootstrap.MapVariant=0;
         typeof(GameRoot).GetMethod("StartGame",Flags).Invoke(root,new object[]{false});
         float timeout=Time.realtimeSinceStartup+90;
         while((PlayerController.All.Count==0 || !GameRoot.IsPlaying) && Time.realtimeSinceStartup<timeout) yield return null;
         Check(PlayerController.All.Count>0 && GameRoot.IsPlaying,"defense gameplay started");
+        yield return null;
+        Check(Application.targetFrameRate==90 && QualitySettings.vSyncCount==0,"game restores previous frame limit");
+        Application.targetFrameRate=originalRate;
+        QualitySettings.vSyncCount=originalSync;
         var pc=PlayerController.All[0];
         var groups=(int[][])typeof(PlayerController).GetField("BuildCategoryItems",Flags).GetValue(null);
         int index=Array.IndexOf(groups[6],57);
@@ -80,7 +98,70 @@ public sealed class FieldCheck : MonoBehaviour
         var b=tower.GetComponent<FieldBounds>();
         Check(b && b.local.size.y>18,"full tower bounds");
         var camera=Camera.main;
+        var observer=new GameObject("ArtCapture scenery test").AddComponent<Camera>();
+        observer.CopyFrom(camera);
+        observer.depth=-200;observer.cullingMask=0;
+        camera.tag="Untagged";observer.tag="MainCamera";
+        var map=GameBootstrap.World.GetComponent<FieldMapCulling>();
+        var scenery=(IDictionary)typeof(FieldMapCulling).GetField("roots",Flags).GetValue(map);
+        foreach(string path in new[]{"Tree","Wreckage/CarWreck"}) {
+            var prop=GameBootstrap.World.Find(path);
+            Check(prop && scenery.Contains(prop.gameObject),"map culling registered "+path);
+            var entry=scenery[prop.gameObject];
+            var cardField=entry.GetType().GetField("card",Flags);
+            var meshRenderer=prop.GetComponentInChildren<MeshRenderer>();
+            var collider=prop.GetComponentInChildren<BreakablePart>().GetComponentInChildren<Collider>();
+            Bounds bounds=FieldMapCulling.WorldBounds(meshRenderer);
+            foreach(var mr in prop.GetComponentsInChildren<MeshRenderer>()) bounds.Encapsulate(FieldMapCulling.WorldBounds(mr));
+            foreach(float distance in new[]{64f,66f,-40f,CullingSettings.Radius+30f,60f}) {
+                observer.transform.SetPositionAndRotation(bounds.center-Vector3.forward*distance,Quaternion.identity);
+                bool wantMesh=distance>0 && distance<65;
+                bool wantSprite=distance==66;
+                double endTime=Time.realtimeSinceStartupAsDouble+8;
+                Transform card;
+                do {
+                    yield return null;
+                    card=(Transform)cardField.GetValue(entry);
+                } while((meshRenderer.forceRenderingOff==wantMesh || (card && card.gameObject.activeSelf)!=wantSprite) && Time.realtimeSinceStartupAsDouble<endTime);
+                if(meshRenderer.forceRenderingOff==wantMesh || (card && card.gameObject.activeSelf)!=wantSprite) {
+                    var actual=(Bounds)entry.GetType().GetField("bounds",Flags).GetValue(entry);
+                    Debug.Log("SCENERY distance="+Vector3.Distance(actual.center,observer.transform.position)+" size="+actual.size+
+                        " culling="+CullingSettings.Enabled+" radius="+CullingSettings.Radius+" hidden="+meshRenderer.forceRenderingOff+
+                        " card="+(card && card.gameObject.activeSelf)+" shader="+Shader.Find("Sprites/Default")+
+                        " viewport="+observer.WorldToViewportPoint(actual.center)+" observer="+(Camera.main==observer)+
+                        " detailedOnly="+entry.GetType().GetField("detailedOnly",Flags).GetValue(entry));
+                }
+                Check(meshRenderer.forceRenderingOff!=wantMesh && (card && card.gameObject.activeSelf)==wantSprite && collider && collider.enabled,
+                    path+" mesh/sprite/collision at "+distance+" m");
+                if(wantSprite) {
+                    var snapshot=(RenderTexture)card.GetComponent<Renderer>().sharedMaterial.mainTexture;
+                    var old=RenderTexture.active;RenderTexture.active=snapshot;
+                    var pixels=new Texture2D(snapshot.width,snapshot.height,TextureFormat.RGBA32,false);
+                    pixels.ReadPixels(new Rect(0,0,snapshot.width,snapshot.height),0,0);
+                    RenderTexture.active=old;
+                    var colors=pixels.GetPixels32();
+                    Check(Array.Exists(colors,c=>c.a>128) && Array.Exists(colors,c=>c.a==0),path+" sprite has visible shape and transparent background");
+                    Destroy(pixels);
+                }
+            }
+        }
+        observer.tag="Untagged";observer.enabled=false;camera.tag="MainCamera";Destroy(observer.gameObject);
         var position=tower.transform.position;
+        var culler=UnityEngine.Object.FindFirstObjectByType<WorldCuller>();
+        var tick=typeof(WorldCuller).GetMethod("Tick",Flags);
+        var middle=(System.Collections.Generic.List<Buildable>)typeof(WorldCuller).GetField("lodMiddle",Flags).GetValue(culler);
+        var lod=EngineerGraphics.Lod;
+        foreach(float setting in new[]{0.5f,4f}) {
+            EngineerGraphics.Lod=setting;
+            Check(WorldCuller.FullModelDistance==65f,"65 m sprite threshold at LOD "+setting);
+        }
+        EngineerGraphics.Lod=lod;
+        var renderer=tower.GetComponentInChildren<MeshRenderer>();
+        foreach(float distance in new[]{64.5f,65.5f,64.5f}) {
+            tower.transform.position=camera.transform.position+camera.transform.forward*distance;
+            tick.Invoke(culler,null);
+            Check(renderer.enabled==(distance<65) && middle.Contains(tower)==(distance>=65),"tower mesh and sprite selection at "+distance+" m");
+        }
         tower.transform.position=camera.transform.position+camera.transform.forward*30;
         Check(FieldGeometry.Visible(Vector3.forward,Vector3.forward,tower)>0,"tower enters view");
         tower.transform.position=camera.transform.position-camera.transform.forward*100;

@@ -66,6 +66,9 @@ internal static class PatchPlayer
             entry.IsPublic=true;
         if(args[1]=="--reference") { game.Write(args[2]); return; }
         extension=ModuleDefinition.ReadModule(args[1]);
+        var gate=M("SingleGameInstanceGate","Check");
+        var first=gate.Body.Instructions[0];
+        Before(gate,first,Call("FieldFrameTiming","IsIsolatedCheck"),Instruction.Create(OpCodes.Brfalse,first),I(OpCodes.Ret));
         var pc=Type("PlayerController");
         var cat=M("PlayerController",".cctor");
         var fields=new[]{"BuildNames","BuildNamesEN","BuildCosts","BuildDescriptions","BuildDescriptionsEN","BuildCategoryItems"};
@@ -117,11 +120,18 @@ internal static class PatchPlayer
 
         var map=M("GameBootstrap",".cctor");
         map.Body.Instructions.First(i=>i.Operand is FieldReference && ((FieldReference)i.Operand).Name=="trees").Previous.Operand=950;
-        M("WorldCuller","get_FullModelDistance").Body.Instructions[0].Operand=125f;
+        ReplaceBody(M("WorldCuller","get_FullModelDistance"),Instruction.Create(OpCodes.Ldc_R4,65f));
+        ReplaceBody(M("WorldCuller","get_DrawOn"),Instruction.Create(OpCodes.Call,M("WorldCuller","get_FullModelDistance")));
         M("WorldCuller","get_BlurryDistance").Body.Instructions[0].Operand=235f;
         Visible("Tick",0x3b3,20); Visible("UgolKadr",0xd2,5);
         // Raster depth handles occlusion per pixel. A pair of rays cannot prove a whole model is hidden.
         var tick=M("WorldCuller","Tick");
+        // The disabled wall-occlusion pass was the only consumer of this whole-base grid.
+        var gridStart=At(tick,0xf0);
+        gridStart.OpCode=OpCodes.Br; gridStart.Operand=At(tick,0x251);
+        var clusters=tick.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.DeclaringType.Name=="LodSpriteClusters" && r.Name=="Update");
+        clusters.Operand=Call("FieldSpriteClusters","Update").Operand;
+        End(M("LodSpriteClusters","Clear"),Call("FieldSpriteClusters","Invalidate"));
         var startCull=At(tick,0x443);
         startCull.OpCode=OpCodes.Br; startCull.Operand=At(tick,0x509);
         ReplaceBody(M("WorldCuller","SkvoznoyTip"),I(OpCodes.Ldc_I4_1));
@@ -140,11 +150,19 @@ internal static class PatchPlayer
         Before(gun,At(gun,0x106),Instruction.Create(OpCodes.Ldloc,gun.Body.Variables[4]),Call("FieldGeometry","Hit"));
         var tree=M("GameBootstrap","BuildTree");
         foreach(var ret in tree.Body.Instructions.Where(i=>i.OpCode==OpCodes.Ret).ToArray())
-            Before(tree,ret,I(OpCodes.Ldloc_0),Call("FieldGeometry","Scenery"));
+            Before(tree,ret,I(OpCodes.Ldloc_0),Call("FieldGeometry","Scenery"),I(OpCodes.Ldloc_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldMapCulling","Tree"));
         var wreck=M("GameBootstrap","ScatterWreckage");
-        End(wreck,I(OpCodes.Ldloc_0),Call("FieldGeometry","SceneryTransform"));
+        End(wreck,I(OpCodes.Ldloc_0),Call("FieldGeometry","SceneryTransform"),I(OpCodes.Ldloc_0),Call("FieldMapCulling","Children"));
+        var grass=M("GameBootstrap","ScatterGrass");
+        foreach(var ret in grass.Body.Instructions.Where(i=>i.OpCode==OpCodes.Ret).ToArray())
+            Before(grass,ret,I(OpCodes.Ldloc_0),Call("FieldMapCulling","Children"));
         var landmark=M("MapLandscape","Part");
-        Before(landmark,landmark.Body.Instructions.Last(),I(OpCodes.Dup),Call("FieldGeometry","Scenery"));
+        Before(landmark,landmark.Body.Instructions.Last(),I(OpCodes.Dup),Call("FieldGeometry","Scenery"),I(OpCodes.Dup),Call("FieldMapCulling","Decoration"));
+        var road=M("MapLandscape","Road");
+        End(road,Instruction.Create(OpCodes.Ldloc,road.Body.Variables[4]),Call("FieldMapCulling","Surface"));
+        var userMap=M("CustomMapRuntime","Build");
+        var brush=userMap.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.DeclaringType.Name=="UserBrushMesh" && r.Name=="Create");
+        Before(userMap,brush.Next,I(OpCodes.Dup),Call("FieldMapCulling","Decoration"));
         foreach(var name in new[]{"Core","MapDepot","OreMine","Refinery"}) {
             var create=M(name,"Create");
             Before(create,create.Body.Instructions.Last(),I(OpCodes.Dup),Call("FieldGeometry","Prop"));
@@ -170,7 +188,7 @@ internal static class PatchPlayer
         Before(log,record,Call("FieldFrameTiming","RecordFrame"),Instruction.Create(OpCodes.Brtrue,record),I(OpCodes.Ret));
         // Queue after the caller finishes configuring new renderers. Preserve the result on the IL stack.
         foreach(var t in game.Types.SelectMany(Types)) {
-            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.3.1";
+            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.3.2";
             foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions.ToArray()) {
                 var target=i.Operand as MethodReference;
                 if(target!=null && (i.OpCode==OpCodes.Call || i.OpCode==OpCodes.Callvirt)) {
@@ -182,7 +200,7 @@ internal static class PatchPlayer
                     if(primitive || renderer || clone) Before(m,i.Next,I(OpCodes.Dup),Call("FieldScene",clone?"Cloned":"Changed"));
                 }
                 if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
-                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.3.1");
+                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.3.2");
             }
         }
         // Additional factory callbacks can push an existing short branch past its signed-byte range.

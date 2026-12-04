@@ -10,6 +10,13 @@ public static class FieldFrameTiming
     static int previousCount=-1;
     static float nextLog;
 
+    public static bool IsIsolatedCheck()
+    {
+        var args=Environment.GetCommandLineArgs();
+        return (Array.IndexOf(args,"-field572-check")>=0 || Array.IndexOf(args,"-idle-save-check")>=0)
+            && PlayerPrefs.IsolatedDirectory()!=null;
+    }
+
     public static void RequestDepth(Camera camera)
     {
         // Only Ultra's ambient occlusion uses scene depth. Leave any other camera consumer's flags intact.

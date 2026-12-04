@@ -116,6 +116,7 @@ public static class FieldGeometry
             Object.Destroy(c);
         }
         Scenery(prop.gameObject);
+        FieldMapCulling.InteractiveProp(prop.gameObject);
     }
 
     static void AddHull(MeshFilter f)
@@ -254,6 +255,7 @@ public sealed class BreakablePart : MonoBehaviour
             intact.enabled=false;
             if(collision) collision.enabled=false;
             filter.sharedMesh=null;
+            FieldMapCulling.Damaged(transform);
             var m=GetComponent<Renderer>().sharedMaterial;
             var tint=m && m.HasProperty("_Color")?m.color:Color.gray;
             BuildingVoxelDebris.Burst(bounds.center,.5f,tint,3);
@@ -272,6 +274,7 @@ public sealed class BreakablePart : MonoBehaviour
             cells[i]=false; lost++; debris+=world;
         }
         if(lost==0) return;
+        FieldMapCulling.Damaged(transform);
         remaining-=lost;
         var render=GetComponent<Renderer>();
         var mat=render.sharedMaterial;

@@ -38,6 +38,7 @@ public sealed class FieldIdleCheck : MonoBehaviour
         Debug.Log("IDLE start buildings="+Buildable.All.Count+" gpu="+SystemInfo.graphicsDeviceType+" scale="+Time.timeScale);
         double start=Time.realtimeSinceStartupAsDouble, previous=start;
         int presented=0;
+        double warmupMax=0;
         while(previous-start<(extended?115:32)) {
             var presenter=cam.GetComponent<BuiltinUltraCamera>();
             if(extended && presenter) {
@@ -49,7 +50,9 @@ public sealed class FieldIdleCheck : MonoBehaviour
             pixel.ReadPixels(new Rect(600,320,1,1),0,0,false);RenderTexture.active=old;
             yield return null;
             double now=Time.realtimeSinceStartupAsDouble;
-            if(now-start>=7) {
+            if(previous-start<7) {
+                warmupMax=Math.Max(warmupMax,(now-previous)*1000);
+            } else {
                 frames.Add((now-previous)*1000);
                 if(last!=null && last.GetValue(null) is Dictionary<string,long> timings)
                     foreach(var item in timings) {
@@ -62,7 +65,7 @@ public sealed class FieldIdleCheck : MonoBehaviour
         frames.Sort();
         var order=new List<KeyValuePair<string,double>>(peaks);order.Sort((a,b)=>b.Value.CompareTo(a.Value));
         for(int i=0;i<Math.Min(10,order.Count);i++) Debug.Log("IDLE peak "+order[i].Key+" "+Ms(order[i].Value));
-        Debug.Log("IDLE PASS presented="+presented+" frames="+frames.Count+" median="+Ms(frames[frames.Count/2])+" p95="+Ms(frames[(frames.Count-1)*95/100])+
+        Debug.Log("IDLE PASS presented="+presented+" frames="+frames.Count+" warmupMax="+Ms(warmupMax)+" median="+Ms(frames[frames.Count/2])+" p95="+Ms(frames[(frames.Count-1)*95/100])+
             " p99="+Ms(frames[(frames.Count-1)*99/100])+" max="+Ms(frames[frames.Count-1])+" over45="+frames.FindAll(f=>f>45).Count+" moved="+Ms((player.transform.position-anchor).magnitude));
         view.targetTexture=null; RenderTexture.ReleaseTemporary(target);Destroy(pixel);Destroy(view.gameObject);
         Application.Quit(0);

@@ -113,6 +113,34 @@ public static class FieldSurfaces
 public sealed class FieldScene : MonoBehaviour
 {
     static FieldScene instance;
+    bool menuRateActive;
+    int previousRate, previousVSync;
+
+    void UpdateMenuRate()
+    {
+        if(!GameRoot.InMenu) { RestoreFrameRate(); return; }
+        if(menuRateActive) return;
+        previousRate=Application.targetFrameRate;
+        previousVSync=QualitySettings.vSyncCount;
+        int limit=30;
+        if(previousVSync>0) {
+            double refresh=Screen.currentResolution.refreshRateRatio.value;
+            if(refresh>0) limit=Mathf.Clamp((int)(refresh/previousVSync+0.01),1,limit);
+        } else if(previousRate>0) limit=Math.Min(limit,previousRate);
+        QualitySettings.vSyncCount=0;
+        Application.targetFrameRate=limit;
+        menuRateActive=true;
+    }
+
+    void RestoreFrameRate()
+    {
+        if(!menuRateActive) return;
+        Application.targetFrameRate=previousRate;
+        QualitySettings.vSyncCount=previousVSync;
+        menuRateActive=false;
+    }
+
+    void OnDisable() { RestoreFrameRate(); }
     readonly Queue<GameObject> dirty=new Queue<GameObject>();
     readonly HashSet<GameObject> queued=new HashSet<GameObject>();
     readonly Stack<Transform> newlyLoaded=new Stack<Transform>();
@@ -151,6 +179,7 @@ public sealed class FieldScene : MonoBehaviour
     }
     void LateUpdate()
     {
+        UpdateMenuRate();
         FieldGeometry.FlushBlasts();
         if(dirty.Count==0 && newlyLoaded.Count==0) return;
         var deadline=System.Diagnostics.Stopwatch.GetTimestamp()+System.Diagnostics.Stopwatch.Frequency/1200;
