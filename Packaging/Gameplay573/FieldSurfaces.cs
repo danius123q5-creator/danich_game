@@ -142,6 +142,8 @@ public sealed class FieldScene : MonoBehaviour
     }
     void Start()
     {
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"-idle-save-check")>=0)
+            gameObject.AddComponent<FieldIdleCheck>();
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"-field572-check")>=0)
             gameObject.AddComponent<FieldCheck>();
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"-forest-benchmark")>=0)

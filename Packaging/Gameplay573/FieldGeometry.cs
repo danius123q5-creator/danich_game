@@ -5,28 +5,52 @@ using Object = UnityEngine.Object;
 public sealed class FieldBounds : MonoBehaviour
 {
     public Bounds local;
+    public Buildable owner;
+    public Matrix4x4 lastTransform;
+    public Bounds world;
+    public int testedView=-1;
+    public bool visible;
+    void OnDestroy() { if(!object.ReferenceEquals(owner,null)) FieldGeometry.Unregister(owner); }
 }
 
 public static class FieldGeometry
 {
     static readonly Plane[] planes=new Plane[6];
+    static readonly Dictionary<Buildable,FieldBounds> buildings=new Dictionary<Buildable,FieldBounds>();
+    static Matrix4x4 viewProjection;
+    static Camera currentCamera;
+    static int viewRevision;
     static int frame=-1;
+    public static void Unregister(Buildable b) { buildings.Remove(b); }
     public static float Visible(Vector3 facing,Vector3 towards,Buildable b)
     {
         if(WorldCuller.ZamorozhenVzglyad) return Vector3.Dot(facing,towards);
-        var cam=Camera.main;
-        if(!cam || !b) return 1;
-        if(frame!=Time.frameCount) { GeometryUtility.CalculateFrustumPlanes(cam,planes); frame=Time.frameCount; }
-        var bounds=b.GetComponent<FieldBounds>();
-        if(!bounds) return 1;
-        var t=b.transform;
-        var local=bounds.local;
-        var e=local.extents;
-        var x=t.TransformVector(Vector3.right*e.x);
-        var y=t.TransformVector(Vector3.up*e.y);
-        var z=t.TransformVector(Vector3.forward*e.z);
-        var world=new Bounds(t.TransformPoint(local.center),2*(Abs(x)+Abs(y)+Abs(z))+Vector3.one*2);
-        return GeometryUtility.TestPlanesAABB(planes,world)?1:-1;
+        if(frame!=Time.frameCount) {
+            var camera=Camera.main;
+            if(camera) {
+                var matrix=camera.cullingMatrix;
+                if(camera!=currentCamera || !matrix.Equals(viewProjection)) {
+                    GeometryUtility.CalculateFrustumPlanes(matrix,planes);
+                    viewProjection=matrix; viewRevision++;
+                }
+            }
+            currentCamera=camera; frame=Time.frameCount;
+        }
+        if(!currentCamera || !b || !buildings.TryGetValue(b,out var bounds)) return 1;
+        var model=b.transform.localToWorldMatrix;
+        if(bounds.testedView<0 || !model.Equals(bounds.lastTransform)) {
+            var local=bounds.local;
+            var e=local.extents;
+            var extents=Abs(model.MultiplyVector(Vector3.right*e.x))+
+                Abs(model.MultiplyVector(Vector3.up*e.y))+Abs(model.MultiplyVector(Vector3.forward*e.z));
+            bounds.world=new Bounds(model.MultiplyPoint3x4(local.center),2*extents+Vector3.one*2);
+            bounds.lastTransform=model; bounds.testedView=-1;
+        }
+        if(bounds.testedView!=viewRevision) {
+            bounds.visible=GeometryUtility.TestPlanesAABB(planes,bounds.world);
+            bounds.testedView=viewRevision;
+        }
+        return bounds.visible?1:-1;
     }
     static Vector3 Abs(Vector3 v) { return new Vector3(Mathf.Abs(v.x),Mathf.Abs(v.y),Mathf.Abs(v.z)); }
 
@@ -46,6 +70,7 @@ public static class FieldGeometry
             }
         }
         bounds.local=all;
+        bounds.owner=b; bounds.testedView=-1; buildings[b]=bounds;
         visual.localScale=scale;
         // Slab walls already own a persistent voxel mesh and collider. Door interaction has a separate trigger.
         if(meshes.Length==0 || VoxelWallDamage.Supports(b)) return;

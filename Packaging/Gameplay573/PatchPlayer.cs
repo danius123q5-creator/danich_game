@@ -153,9 +153,24 @@ internal static class PatchPlayer
         ReplaceBody(M("EngineerMaterials","Apply"),I(OpCodes.Ldarg_0),Call("FieldSurfaces","SurfaceRoot"));
         ReplaceBody(M("EngineerMaterials","Ground"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),Call("FieldSurfaces","Ground"));
         End(M("GameRoot","Awake"),I(OpCodes.Ldarg_0),Call("FieldSurfaces","Attach"));
+        var periodic=M("EngineerGraphics","LateUpdate");
+        periodic.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.DeclaringType.Name=="EngineerGraphics" && r.Name=="Apply")
+            .Operand=Call("FieldFrameTiming","RefreshCameras").Operand;
+        var preCull=M("BuiltinUltraCamera","OnPreCull");
+        var setter=preCull.Body.Instructions.Single(i=>i.Operand is MethodReference r && r.Name=="set_depthTextureMode");
+        var duplicate=setter.Previous.Previous.Previous.Previous;
+        if(duplicate.OpCode!=OpCodes.Dup || setter.Previous.OpCode!=OpCodes.Or) throw new Exception("Unexpected depth request");
+        for(var i=duplicate;i!=setter;i=i.Next){i.OpCode=OpCodes.Nop;i.Operand=null;}
+        setter.OpCode=OpCodes.Call; setter.Operand=Call("FieldFrameTiming","RequestDepth").Operand;
+        var probe=M("HitchProbe","Awake");
+        var storePath=probe.Body.Instructions.Single(i=>i.OpCode==OpCodes.Stfld && ((FieldReference)i.Operand).Name=="path");
+        Before(probe,storePath,Call("FieldFrameTiming","LogPath"));
+        var log=M("HitchProbe","Log");
+        var record=log.Body.Instructions[0];
+        Before(log,record,Call("FieldFrameTiming","RecordFrame"),Instruction.Create(OpCodes.Brtrue,record),I(OpCodes.Ret));
         // Queue after the caller finishes configuring new renderers. Preserve the result on the IL stack.
         foreach(var t in game.Types.SelectMany(Types)) {
-            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.3";
+            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.3.1";
             foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions.ToArray()) {
                 var target=i.Operand as MethodReference;
                 if(target!=null && (i.OpCode==OpCodes.Call || i.OpCode==OpCodes.Callvirt)) {
@@ -167,7 +182,7 @@ internal static class PatchPlayer
                     if(primitive || renderer || clone) Before(m,i.Next,I(OpCodes.Dup),Call("FieldScene",clone?"Cloned":"Changed"));
                 }
                 if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
-                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.3");
+                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.3.1");
             }
         }
         // Additional factory callbacks can push an existing short branch past its signed-byte range.
