@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Every pixel is generated locally. Texture data is shared across the material palette.
 public static class FieldSurfaces
@@ -111,25 +112,67 @@ public static class FieldSurfaces
 
 public sealed class FieldScene : MonoBehaviour
 {
-    IEnumerator Start()
+    static FieldScene instance;
+    readonly Queue<GameObject> dirty=new Queue<GameObject>();
+    readonly HashSet<GameObject> queued=new HashSet<GameObject>();
+    readonly Stack<Transform> newlyLoaded=new Stack<Transform>();
+    public int Inspected { get; private set; }
+    public static void Changed(UnityEngine.Object obj)
+    {
+        if(!instance || !obj) return;
+        var go=obj as GameObject;
+        if(!go && obj is Component component) go=component.gameObject;
+        if(go && instance.queued.Add(go)) instance.dirty.Enqueue(go);
+    }
+    public static void Cloned(UnityEngine.Object obj)
+    {
+        if(!instance || !obj) return;
+        if(obj is GameObject go) instance.newlyLoaded.Push(go.transform);
+        else if(obj is Component component) instance.newlyLoaded.Push(component.transform);
+    }
+    void LoadScene(Scene scene,LoadSceneMode mode)
+    {
+        foreach(var root in scene.GetRootGameObjects()) newlyLoaded.Push(root.transform);
+    }
+    void Awake()
+    {
+        instance=this;
+        SceneManager.sceneLoaded+=LoadScene;
+        if(gameObject.scene.isLoaded) LoadScene(gameObject.scene,LoadSceneMode.Single);
+    }
+    void Start()
     {
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"-field572-check")>=0)
             gameObject.AddComponent<FieldCheck>();
-        var stack=new Stack<Transform>();
-        while(true) {
-            var scene=gameObject.scene;
-            if(scene.IsValid()) foreach(var root in scene.GetRootGameObjects()) stack.Push(root.transform);
-            int count=0;
-            while(stack.Count>0) {
-                var t=stack.Pop();
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"-forest-benchmark")>=0)
+            gameObject.AddComponent<FieldBenchmark>();
+    }
+    void LateUpdate()
+    {
+        FieldGeometry.FlushBlasts();
+        if(dirty.Count==0 && newlyLoaded.Count==0) return;
+        var deadline=System.Diagnostics.Stopwatch.GetTimestamp()+System.Diagnostics.Stopwatch.Frequency/1200;
+        for(int i=0;i<128 && System.Diagnostics.Stopwatch.GetTimestamp()<deadline;i++) {
+            GameObject go;
+            if(newlyLoaded.Count>0) {
+                var t=newlyLoaded.Pop();
                 if(!t) continue;
-                var r=t.GetComponent<Renderer>();
-                if(r) FieldSurfaces.Apply(r);
+                for(int j=t.childCount-1;j>=0;j--) newlyLoaded.Push(t.GetChild(j));
+                go=t.gameObject;
+                if(queued.Contains(go)) continue;
+            } else if(dirty.Count>0) {
+                go=dirty.Dequeue(); queued.Remove(go);
+            } else break;
+            if(go && go.TryGetComponent<Renderer>(out var r)) {
+                Inspected++;
+                FieldSurfaces.Apply(r);
                 if(r is MeshRenderer meshRenderer) FieldGeometry.ExistingSurface(meshRenderer);
-                for(int i=t.childCount-1;i>=0;i--) stack.Push(t.GetChild(i));
-                if(++count==192) { count=0; yield return null; }
             }
-            yield return new WaitForSecondsRealtime(3);
         }
+    }
+    void OnDestroy()
+    {
+        SceneManager.sceneLoaded-=LoadScene;
+        if(instance==this) {instance=null; FieldGeometry.ClearBlasts();}
     }
 }

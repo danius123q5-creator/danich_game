@@ -153,12 +153,30 @@ internal static class PatchPlayer
         ReplaceBody(M("EngineerMaterials","Apply"),I(OpCodes.Ldarg_0),Call("FieldSurfaces","SurfaceRoot"));
         ReplaceBody(M("EngineerMaterials","Ground"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),Call("FieldSurfaces","Ground"));
         End(M("GameRoot","Awake"),I(OpCodes.Ldarg_0),Call("FieldSurfaces","Attach"));
+        // Queue after the caller finishes configuring new renderers. Preserve the result on the IL stack.
         foreach(var t in game.Types.SelectMany(Types)) {
-            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.2";
-            foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions)
+            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.3";
+            foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions.ToArray()) {
+                var target=i.Operand as MethodReference;
+                if(target!=null && (i.OpCode==OpCodes.Call || i.OpCode==OpCodes.Callvirt)) {
+                    var generic=target as GenericInstanceMethod;
+                    bool renderer=generic!=null && target.Name=="AddComponent" &&
+                        generic.GenericArguments.Any(a=>a.FullName=="UnityEngine.MeshRenderer" || a.FullName=="UnityEngine.SkinnedMeshRenderer");
+                    bool primitive=target.DeclaringType.FullName=="UnityEngine.GameObject" && target.Name=="CreatePrimitive";
+                    bool clone=target.DeclaringType.FullName=="UnityEngine.Object" && target.Name=="Instantiate";
+                    if(primitive || renderer || clone) Before(m,i.Next,I(OpCodes.Dup),Call("FieldScene",clone?"Cloned":"Changed"));
+                }
                 if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
-                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.2");
+                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.3");
+            }
         }
+        // Additional factory callbacks can push an existing short branch past its signed-byte range.
+        var longBranches=typeof(OpCodes).GetFields().Where(f=>f.FieldType==typeof(OpCode))
+            .Select(f=>(OpCode)f.GetValue(null)).ToDictionary(op=>op.Name);
+        foreach(var t in game.Types.SelectMany(Types)) foreach(var m in t.Methods.Where(m=>m.HasBody))
+            foreach(var instruction in m.Body.Instructions)
+                if(instruction.OpCode.OperandType==OperandType.ShortInlineBrTarget)
+                    instruction.OpCode=longBranches[instruction.OpCode.Name.Substring(0,instruction.OpCode.Name.Length-2)];
         game.Write(args[2]);
     }
 }

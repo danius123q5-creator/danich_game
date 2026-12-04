@@ -48,6 +48,15 @@ public sealed class FieldCheck : MonoBehaviour
         Check(point.HasValue && button.Contains(point.Value),"scrolled pointer maps to MLRS button");
         Check(!FieldGameplay.ContentPoint(viewport,viewport.position-Vector2.one,scroll).HasValue,"click outside catalogue ignored");
         Check(GameBootstrap.Maps[0].trees==950,"forest density");
+        var later=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        later.transform.SetParent(GameBootstrap.World,false);
+        GameBootstrap.SetColor(later,Color.gray);
+        FieldScene.Changed(later); // Equivalent to the factory hook on a late-created primitive.
+        var materialDeadline=Time.realtimeSinceStartup+12;
+        while(!later.GetComponent<BreakablePart>() && Time.realtimeSinceStartup<materialDeadline) yield return null;
+        Check(later.GetComponent<BreakablePart>() && later.GetComponent<Renderer>().sharedMaterial.name.StartsWith("Field572/"),
+            "new scenery receives collision and texture after initial scene load");
+        Destroy(later);
         Check(!TravelerMode.HasSavedRun && !(bool)typeof(GameRoot).GetMethod("StartTraveler",Flags).Invoke(root,new object[]{false}),"Traveler routes removed");
         Check(PlayerController.BuildPrice(58)==new Vector2Int(900,210),"fixed price");
         var desc=typeof(PlayerController).GetMethod("BDesc",Flags);

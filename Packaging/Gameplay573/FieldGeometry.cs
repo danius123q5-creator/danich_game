@@ -125,13 +125,33 @@ public static class FieldGeometry
         if(p) p.Carve(hit.point,.42f);
     }
 
+    struct BlastJob { public BreakablePart part; public Vector3 point; public float radius; }
+    static readonly Queue<BlastJob> pending=new Queue<BlastJob>();
+    static readonly HashSet<BreakablePart> unique=new HashSet<BreakablePart>();
+    static Collider[] nearby=new Collider[128];
+    public static int PendingBlasts { get { return pending.Count; } }
+    public static void ClearBlasts() { pending.Clear(); unique.Clear(); }
     public static void Blast(Vector3 point,float radius)
     {
-        var parts=new HashSet<BreakablePart>();
-        foreach(var col in Physics.OverlapSphere(point,radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) {
-            var p=col.GetComponentInParent<BreakablePart>();
-            if(p && parts.Add(p)) p.Carve(point,radius);
+        int count;
+        // NonAlloc returns the buffer size on truncation. Never lose objects in a crowded blast.
+        while((count=Physics.OverlapSphereNonAlloc(point,radius,nearby,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))==nearby.Length)
+            System.Array.Resize(ref nearby,nearby.Length*2);
+        for(int i=0;i<count;i++) {
+            var p=nearby[i].GetComponentInParent<BreakablePart>();
+            nearby[i]=null;
+            if(p && unique.Add(p)) pending.Enqueue(new BlastJob{part=p,point=point,radius=radius});
         }
+        unique.Clear();
+    }
+    public static void FlushBlasts()
+    {
+        if(pending.Count==0) return;
+        long until=System.Diagnostics.Stopwatch.GetTimestamp()+System.Diagnostics.Stopwatch.Frequency/1000;
+        do {
+            var job=pending.Dequeue();
+            if(job.part) job.part.Carve(job.point,job.radius);
+        } while(pending.Count>0 && System.Diagnostics.Stopwatch.GetTimestamp()<until);
     }
 }
 
@@ -218,10 +238,12 @@ public sealed class BreakablePart : MonoBehaviour
         int lost=0;
         Vector3 debris=Vector3.zero;
         float reach=radius+Vector3.Scale(cell,transform.lossyScale).magnitude*.25f;
+        var toWorld=transform.localToWorldMatrix;
+        float reachSquared=reach*reach;
         for(int z=0;z<nz;z++) for(int y=0;y<ny;y++) for(int x=0;x<nx;x++) {
             int i=Index(x,y,z); if(!cells[i]) continue;
-            var world=transform.TransformPoint(min+Vector3.Scale(new Vector3(x+.5f,y+.5f,z+.5f),cell));
-            if((world-point).sqrMagnitude>reach*reach) continue;
+            var world=toWorld.MultiplyPoint3x4(min+Vector3.Scale(new Vector3(x+.5f,y+.5f,z+.5f),cell));
+            if((world-point).sqrMagnitude>reachSquared) continue;
             cells[i]=false; lost++; debris+=world;
         }
         if(lost==0) return;
