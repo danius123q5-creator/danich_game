@@ -1,0 +1,296 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+public sealed class FieldBounds : MonoBehaviour
+{
+    public Bounds local;
+}
+
+public static class FieldGeometry
+{
+    static readonly Plane[] planes=new Plane[6];
+    static int frame=-1;
+    public static float Visible(Vector3 facing,Vector3 towards,Buildable b)
+    {
+        if(WorldCuller.ZamorozhenVzglyad) return Vector3.Dot(facing,towards);
+        var cam=Camera.main;
+        if(!cam || !b) return 1;
+        if(frame!=Time.frameCount) { GeometryUtility.CalculateFrustumPlanes(cam,planes); frame=Time.frameCount; }
+        var bounds=b.GetComponent<FieldBounds>();
+        if(!bounds) return 1;
+        var t=b.transform;
+        var local=bounds.local;
+        var e=local.extents;
+        var x=t.TransformVector(Vector3.right*e.x);
+        var y=t.TransformVector(Vector3.up*e.y);
+        var z=t.TransformVector(Vector3.forward*e.z);
+        var world=new Bounds(t.TransformPoint(local.center),2*(Abs(x)+Abs(y)+Abs(z))+Vector3.one*2);
+        return GeometryUtility.TestPlanesAABB(planes,world)?1:-1;
+    }
+    static Vector3 Abs(Vector3 v) { return new Vector3(Mathf.Abs(v.x),Mathf.Abs(v.y),Mathf.Abs(v.z)); }
+
+    public static void Building(Buildable b,Transform visual)
+    {
+        var scale=visual.localScale;
+        if(b.Building) visual.localScale=scale/.3f;
+        var bounds=b.GetComponent<FieldBounds>() ?? b.gameObject.AddComponent<FieldBounds>();
+        var all=new Bounds(Vector3.zero,Vector3.one*.1f);
+        var meshes=visual.GetComponentsInChildren<MeshFilter>(true);
+        foreach(var f in meshes) {
+            if(!f.sharedMesh) continue;
+            var mb=f.sharedMesh.bounds;
+            for(int i=0;i<8;i++) {
+                Vector3 p=mb.center+Vector3.Scale(mb.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                all.Encapsulate(b.transform.InverseTransformPoint(f.transform.TransformPoint(p)));
+            }
+        }
+        bounds.local=all;
+        visual.localScale=scale;
+        // Slab walls already own a persistent voxel mesh and collider. Door interaction has a separate trigger.
+        if(meshes.Length==0 || VoxelWallDamage.Supports(b)) return;
+        foreach(var col in b.GetComponents<Collider>()) {
+            if(col.isTrigger || col is CharacterController) continue;
+            col.enabled=false;
+            Object.Destroy(col);
+        }
+        foreach(var f in meshes) AddHull(f);
+    }
+
+    public static void Scenery(GameObject root)
+    {
+        foreach(var f in root.GetComponentsInChildren<MeshFilter>(true)) AddHull(f);
+        FieldSurfaces.SurfaceRoot(root);
+    }
+
+    public static void SceneryTransform(Transform root) { if(root) Scenery(root.gameObject); }
+
+    // Map-editor objects, train fixtures and mod props are created outside Buildable.Create.
+    // Adopt an existing physical surface without replacing its scripted interaction trigger.
+    public static void ExistingSurface(MeshRenderer renderer)
+    {
+        if(!GameBootstrap.World || !renderer.transform.IsChildOf(GameBootstrap.World)) return;
+        var f=renderer.GetComponent<MeshFilter>();
+        var c=renderer.GetComponent<Collider>();
+        if(!f || !f.sharedMesh || !c || !c.enabled || c.isTrigger || f.GetComponent<BreakablePart>()) return;
+        if(c is CharacterController || f.GetComponentInParent<Buildable>() || f.GetComponentInParent<PlayerController>()
+            || f.GetComponentInParent<Zombie>() || f.GetComponentInParent<Rigidbody>()) return;
+        // Terrain has its own continuous heightfield, digging and navigation.
+        if(renderer.bounds.size.sqrMagnitude>180*180 || renderer.gameObject.layer==2) return;
+        if(c is MeshCollider || (c is BoxCollider && f.sharedMesh.name=="Cube")) {
+            f.gameObject.AddComponent<BreakablePart>().Init(f,c);
+        } else AddHull(f);
+    }
+
+    public static void Prop(Component prop)
+    {
+        if(!prop) return;
+        foreach(var c in prop.GetComponents<Collider>()) {
+            if(c.isTrigger || c is CharacterController) continue;
+            c.enabled=false;
+            Object.Destroy(c);
+        }
+        Scenery(prop.gameObject);
+    }
+
+    static void AddHull(MeshFilter f)
+    {
+        var mesh=f.sharedMesh;
+        if(!mesh || !f.GetComponent<MeshRenderer>() || f.GetComponent<TextMesh>() || f.GetComponent<BreakablePart>()) return;
+        foreach(var old in f.GetComponents<Collider>()) {
+            if(old.isTrigger) continue;
+            old.enabled=false;
+            Object.Destroy(old);
+        }
+        // A primitive model may already have scheduled its original collider for removal.
+        // Give the collision geometry its own child so it survives end-of-frame destruction.
+        var hull=new GameObject("Surface collider");
+        hull.layer=f.gameObject.layer;
+        hull.transform.SetParent(f.transform,false);
+        Collider c;
+        if(mesh.name=="Cube") {
+            var box=hull.AddComponent<BoxCollider>(); box.center=mesh.bounds.center; box.size=mesh.bounds.size; c=box;
+        } else {
+            var mc=hull.AddComponent<MeshCollider>(); mc.sharedMesh=mesh;
+            if(hull.GetComponentInParent<Rigidbody>()) mc.convex=true;
+            c=mc;
+        }
+        f.gameObject.AddComponent<BreakablePart>().Init(f,c);
+    }
+
+    public static void Hit(RaycastHit hit)
+    {
+        if(!hit.collider) return;
+        var p=hit.collider.GetComponentInParent<BreakablePart>();
+        if(p) p.Carve(hit.point,.42f);
+    }
+
+    public static void Blast(Vector3 point,float radius)
+    {
+        var parts=new HashSet<BreakablePart>();
+        foreach(var col in Physics.OverlapSphere(point,radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) {
+            var p=col.GetComponentInParent<BreakablePart>();
+            if(p && parts.Add(p)) p.Carve(point,radius);
+        }
+    }
+}
+
+public sealed class BreakablePart : MonoBehaviour
+{
+    MeshFilter filter;
+    Collider intact;
+    Mesh original, damaged;
+    MeshCollider collision;
+    Vector3 cell,min;
+    int nx,ny,nz,remaining;
+    bool[] cells;
+    static readonly Vector3Int[] directions={Vector3Int.right,Vector3Int.left,Vector3Int.up,Vector3Int.down,Vector3Int.forward,Vector3Int.back};
+    static readonly int[,] corners={{1,3,7,5},{4,6,2,0},{2,6,7,3},{4,0,1,5},{5,7,6,4},{0,2,3,1}};
+
+    public void Init(MeshFilter f,Collider col) { filter=f; original=f.sharedMesh; intact=col; }
+    int Index(int x,int y,int z) { return x+nx*(y+ny*z); }
+    bool Inside(int x,int y,int z)
+    {
+        return x>=0 && y>=0 && z>=0 && x<nx && y<ny && z<nz && cells[Index(x,y,z)];
+    }
+
+    void Rasterize()
+    {
+        var b=original.bounds;
+        var s=Vector3.Scale(b.size,transform.lossyScale);
+        nx=Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(s.x)/.24f),1,16);
+        ny=Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(s.y)/.24f),1,16);
+        nz=Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(s.z)/.24f),1,16);
+        cell=new Vector3(b.size.x/nx,b.size.y/ny,b.size.z/nz); min=b.min;
+        cells=new bool[nx*ny*nz];
+        // For a closed mesh, intersections in each yz scanline alternate between entry and exit.
+        // Use the mesh's own shape so gaps between branches and tower beams stay empty.
+        bool box=original.name=="Cube";
+        var verts=!box && original.isReadable ? original.vertices : null;
+        var tris=verts!=null ? original.triangles:null;
+        var crossings=new List<float>();
+        for(int z=0;z<nz;z++) for(int y=0;y<ny;y++) {
+            crossings.Clear();
+            float py=min.y+(y+.501f)*cell.y, pz=min.z+(z+.503f)*cell.z;
+            if(tris!=null) for(int j=0;j<tris.Length;j+=3) {
+                var a=verts[tris[j]];var u=verts[tris[j+1]]-a;var v=verts[tris[j+2]]-a;
+                float det=u.y*v.z-u.z*v.y;
+                if(Mathf.Abs(det)<.0000001f) continue;
+                float du=((py-a.y)*v.z-(pz-a.z)*v.y)/det;
+                float dv=(u.y*(pz-a.z)-u.z*(py-a.y))/det;
+                if(du>=0 && dv>=0 && du+dv<=1) crossings.Add(a.x+du*u.x+dv*v.x);
+            }
+            crossings.Sort();
+            for(int x=0;x<nx;x++) {
+                float px=min.x+(x+.5f)*cell.x;
+                int n=0;
+                foreach(float at in crossings) { if(at>px) break; n++; }
+                bool occupied=box || (n%2==1);
+                if(tris==null && !box) {
+                    var start=transform.TransformPoint(new Vector3(b.min.x-b.size.x-1,py,pz));
+                    var finish=transform.TransformPoint(new Vector3(px,py,pz));
+                    var far=transform.TransformPoint(new Vector3(b.max.x+b.size.x+1,py,pz));
+                    RaycastHit h;
+                    occupied=intact.Raycast(new Ray(start,finish-start),out h,(finish-start).magnitude)
+                        && intact.Raycast(new Ray(far,finish-far),out h,(finish-far).magnitude);
+                }
+                if(occupied) {cells[Index(x,y,z)]=true; remaining++;}
+            }
+        }
+    }
+
+    public void Carve(Vector3 point,float radius)
+    {
+        if(!intact || !filter) return;
+        if(!filter.sharedMesh) return;
+        var bounds=GetComponent<Renderer>().bounds;
+        // Whole pieces inside a blast do not need a voxel lattice or a new collider mesh.
+        if((bounds.center-point).magnitude+bounds.extents.magnitude<=radius) {
+            intact.enabled=false;
+            if(collision) collision.enabled=false;
+            filter.sharedMesh=null;
+            var m=GetComponent<Renderer>().sharedMaterial;
+            var tint=m && m.HasProperty("_Color")?m.color:Color.gray;
+            BuildingVoxelDebris.Burst(bounds.center,.5f,tint,3);
+            return;
+        }
+        if(cells==null) Rasterize();
+        int lost=0;
+        Vector3 debris=Vector3.zero;
+        float reach=radius+Vector3.Scale(cell,transform.lossyScale).magnitude*.25f;
+        for(int z=0;z<nz;z++) for(int y=0;y<ny;y++) for(int x=0;x<nx;x++) {
+            int i=Index(x,y,z); if(!cells[i]) continue;
+            var world=transform.TransformPoint(min+Vector3.Scale(new Vector3(x+.5f,y+.5f,z+.5f),cell));
+            if((world-point).sqrMagnitude>reach*reach) continue;
+            cells[i]=false; lost++; debris+=world;
+        }
+        if(lost==0) return;
+        remaining-=lost;
+        var render=GetComponent<Renderer>();
+        var mat=render.sharedMaterial;
+        Color color=mat && mat.HasProperty("_Color")?mat.color:Color.gray;
+        var pos=debris/lost;
+        BuildingVoxelDebris.Burst(pos,.6f,color,Mathf.Clamp(lost,2,20));
+        FieldFragments.Spawn("Voxel",pos,transform.rotation,Vector3.one*.18f,color,(pos-point).normalized*3+Vector3.up*2);
+        intact.enabled=false;
+        if(remaining==0) {
+            if(collision) collision.enabled=false;
+            // A culled renderer may later be re-enabled by the world manager. Empty the mesh too.
+            filter.sharedMesh=null;
+            return;
+        }
+        Rebuild();
+    }
+
+    void Rebuild()
+    {
+        var verts=new List<Vector3>(); var indices=new List<int>(); var uv=new List<Vector2>();
+        for(int z=0;z<nz;z++) for(int y=0;y<ny;y++) for(int x=0;x<nx;x++) {
+            if(!Inside(x,y,z)) continue;
+            for(int face=0;face<6;face++) {
+                var d=directions[face];
+                if(Inside(x+d.x,y+d.y,z+d.z)) continue;
+                int first=verts.Count;
+                for(int k=0;k<4;k++) {
+                    int c=corners[face,k];
+                    verts.Add(min+Vector3.Scale(new Vector3(x+(c&1),y+((c>>1)&1),z+((c>>2)&1)),cell));
+                    uv.Add(new Vector2(k>=2?1:0,k==1||k==2?1:0));
+                }
+                indices.Add(first); indices.Add(first+1); indices.Add(first+2);
+                indices.Add(first); indices.Add(first+2); indices.Add(first+3);
+            }
+        }
+        if(!damaged) damaged=new Mesh{name="Damaged surface"};
+        damaged.Clear(); damaged.SetVertices(verts); damaged.SetUVs(0,uv); damaged.SetTriangles(indices,0);
+        damaged.RecalculateNormals(); damaged.RecalculateBounds();
+        filter.sharedMesh=damaged;
+        if(!collision) {
+            collision=intact.gameObject.AddComponent<MeshCollider>();
+            if(GetComponentInParent<Rigidbody>()) collision.convex=true;
+        }
+        collision.sharedMesh=null; collision.sharedMesh=damaged;
+    }
+    void OnDestroy() { if(damaged) Destroy(damaged); }
+}
+
+public static class FieldFragments
+{
+    static readonly Queue<GameObject> active=new Queue<GameObject>();
+    public static void Spawn(string name,Vector3 p,Quaternion rotation,Vector3 size,Color color,Vector3 velocity)
+    {
+        while(active.Count>0 && !active.Peek()) active.Dequeue();
+        if(active.Count>=160) Object.Destroy(active.Dequeue());
+        var piece=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        piece.name=name;
+        piece.transform.SetParent(GameBootstrap.World,true);
+        piece.transform.SetPositionAndRotation(p,rotation);
+        piece.transform.localScale=size;
+        piece.layer=2;
+        GameBootstrap.SetColor(piece,color);
+        FieldSurfaces.Apply(piece.GetComponent<Renderer>());
+        var rb=piece.AddComponent<Rigidbody>();
+        rb.mass=.25f; rb.linearVelocity=velocity; rb.angularVelocity=Random.insideUnitSphere*7;
+        active.Enqueue(piece);
+        Object.Destroy(piece,4.5f);
+    }
+}

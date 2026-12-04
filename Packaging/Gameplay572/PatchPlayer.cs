@@ -1,0 +1,164 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+// Integrates the new C# entry points with the exact Mono payload distributed under tag 5.7.1.1.
+// The original tagged Unity Assets tree predates the published player. Build.ps1 verifies its digest.
+internal static class PatchPlayer
+{
+    static ModuleDefinition game, extension;
+    static TypeDefinition Type(string name) { return game.Types.Single(t=>t.Name==name); }
+    static MethodDefinition M(string t,string name) { return Type(t).Methods.Single(m=>m.Name==name); }
+    static Instruction I(OpCode op) { return Instruction.Create(op); }
+    static Instruction Call(string type,string method)
+    {
+        var m=extension.Types.Single(t=>t.Name==type).Methods.Single(f=>f.Name==method);
+        return Instruction.Create(OpCodes.Call,game.ImportReference(m));
+    }
+    static Instruction At(MethodDefinition m,int offset) { return m.Body.Instructions.Single(i=>i.Offset==offset); }
+    static void Before(MethodDefinition m,Instruction target,params Instruction[] code)
+    {
+        var il=m.Body.GetILProcessor();
+        foreach(var i in code) il.InsertBefore(target,i);
+    }
+    static void ReplaceBody(MethodDefinition m,params Instruction[] code)
+    {
+        m.Body=new MethodBody(m);
+        foreach(var i in code) m.Body.Instructions.Add(i);
+        m.Body.Instructions.Add(I(OpCodes.Ret));
+    }
+    static void End(MethodDefinition m,params Instruction[] code)
+    {
+        // Keep branch targets on the old ret, including short-circuit exits.
+        var ret=m.Body.Instructions.Last();
+        if(ret.OpCode!=OpCodes.Ret) throw new Exception(m.FullName);
+        ret.OpCode=OpCodes.Nop;
+        foreach(var i in code) m.Body.Instructions.Add(i);
+        m.Body.Instructions.Add(I(OpCodes.Ret));
+    }
+    static void Case(MethodDefinition m,OpCode id,params Instruction[] code)
+    {
+        var entry=m.Body.Instructions[0];
+        Before(m,entry,I(id),Instruction.Create(OpCodes.Ldc_I4,58),Instruction.Create(OpCodes.Bne_Un,entry));
+        Before(m,entry,code); Before(m,entry,I(OpCodes.Ret));
+    }
+    static void Visible(string name,int offset,int local)
+    {
+        var m=M("WorldCuller",name);
+        var dot=At(m,offset);
+        Before(m,dot,Instruction.Create(OpCodes.Ldloc,m.Body.Variables[local]));
+        dot.Operand=Call("FieldGeometry","Visible").Operand;
+    }
+    static IEnumerable<TypeDefinition> Types(TypeDefinition t)
+    {
+        yield return t;
+        foreach(var child in t.NestedTypes) foreach(var nested in Types(child)) yield return nested;
+    }
+
+    public static void Main(string[] args)
+    {
+        var resolver=new DefaultAssemblyResolver();
+        resolver.AddSearchDirectory(args[3]);
+        game=ModuleDefinition.ReadModule(args[0],new ReaderParameters{AssemblyResolver=resolver});
+        foreach(var entry in new[]{M("Effects","Fireball"),M("Effects","Shockwave"),M("Effects","SmokePlume"),M("Zombie","get_Defeated")})
+            entry.IsPublic=true;
+        if(args[1]=="--reference") { game.Write(args[2]); return; }
+        extension=ModuleDefinition.ReadModule(args[1]);
+        var pc=Type("PlayerController");
+        var cat=M("PlayerController",".cctor");
+        var fields=new[]{"BuildNames","BuildNamesEN","BuildCosts","BuildDescriptions","BuildDescriptionsEN","BuildCategoryItems"};
+        End(cat,fields.Select((n,i)=>Instruction.Create(i==5?OpCodes.Ldsfld:OpCodes.Ldsflda,pc.Fields.Single(f=>f.Name==n)))
+            .Concat(new[]{Call("FieldGameplay","Catalogue")}).ToArray());
+        var menu=M("PlayerController","DrawSideBuildCatalogue");
+        Before(menu,menu.Body.Instructions[0],I(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Ldfld,pc.Fields.Single(f=>f.Name=="buildMenuScroll")),Call("FieldGameplay","CatalogueInput"));
+        menu.Body.Instructions.Single(i=>i.Operand is MethodReference && ((MethodReference)i.Operand).FullName.Contains("EngineerUI::Button(")).Operand=Call("FieldGameplay","Choose").Operand;
+        Case(M("PlayerController","BCost"),OpCodes.Ldarg_0,Instruction.Create(OpCodes.Ldc_I4,900));
+        Case(M("PlayerController","BOil"),OpCodes.Ldarg_0,Instruction.Create(OpCodes.Ldc_I4,210));
+        var oil=M("PlayerController","BOil");
+        var place=pc.Methods.Single(m=>m.Name=="PlaceOne" && m.Parameters.Count==5);
+        var paid=place.Body.Instructions.Single(i=>i.Operand is MethodReference && ((MethodReference)i.Operand).Name=="OilFor");
+        // Preserve negotiated/modded placement costs for every existing building.
+        Before(place,paid,I(OpCodes.Ldarg_1)); paid.Operand=Call("FieldGameplay","PlacementOil").Operand;
+        var sell=M("PlayerController","SellBuild");
+        var refund=sell.Body.Instructions.Single(i=>i.Operand is MethodReference && ((MethodReference)i.Operand).Name=="OilFor");
+        Before(sell,refund,I(OpCodes.Ldloc_1),Instruction.Create(OpCodes.Ldfld,Type("Buildable").Fields.Single(f=>f.Name=="Type")));
+        refund.Operand=Call("FieldGameplay","PlacementOil").Operand;
+        Case(M("Buildable","AddBehaviour"),OpCodes.Ldarg_1,I(OpCodes.Ldarg_0),Call("FieldGameplay","Battery"));
+        Case(M("Models","BuildVisual"),OpCodes.Ldarg_0,I(OpCodes.Ldarg_1),Call("FieldGameplay","BatteryModel"));
+        var building=M("Buildable","Update");
+        var scale=At(building,0x32);
+        scale.OpCode=OpCodes.Ldarg_0; scale.Operand=null;
+        Before(building,scale.Next,Instruction.Create(OpCodes.Ldfld,Type("Buildable").Fields.Single(f=>f.Name=="buildEnd")),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,Type("Buildable").Fields.Single(f=>f.Name=="BuildTime")),Call("FieldGameplay","ConstructionScale"));
+        End(M("Buildable","RebuildVisual"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_0),
+            Instruction.Create(OpCodes.Ldfld,Type("Buildable").Fields.Single(f=>f.Name=="visual")),Call("FieldGameplay","Built"));
+
+        var mode=M("GameRoot","DrawEngineerModeSelection");
+        // Remove the fifth card from both arrays and their initializers.
+        foreach(var start in new[]{0x250,0x2b2}) At(mode,start).OpCode=OpCodes.Ldc_I4_4;
+        foreach(var start in new[]{0x29e,0x2fa}) {
+            // Locate the 5th array store by its index, including the distance caption expression.
+            var load=mode.Body.Instructions.First(i=>i.Offset>=start-8 && i.Offset<start+32 && i.OpCode==OpCodes.Ldc_I4_4 && i.Previous.OpCode==OpCodes.Dup);
+            var end=load;
+            while(end.OpCode!=OpCodes.Stelem_Ref) end=end.Next;
+            for(var i=load.Previous;i!=end.Next;i=i.Next) { i.OpCode=OpCodes.Nop; i.Operand=null; }
+        }
+        foreach(var m in new[]{M("GameRoot","StartTraveler"),M("TravelerMode","get_HasSavedRun"),M("ResumeRouting","get_TravelerLast")})
+            ReplaceBody(m,I(OpCodes.Ldc_I4_0));
+        // Traveler achievements remain in existing profiles, but the removed mode has no tab.
+        var awards=M("GameRoot",".cctor");
+        var prefix=awards.Body.Instructions.Single(i=>i.Operand as string=="travel-");
+        for(var i=prefix.Previous.Previous;i!=prefix.Next.Next;i=i.Next){i.OpCode=OpCodes.Nop;i.Operand=null;}
+        var array=prefix; while(array.OpCode!=OpCodes.Newarr) array=array.Previous;
+        array.Previous.OpCode=OpCodes.Ldc_I4_2;
+
+        var map=M("GameBootstrap",".cctor");
+        map.Body.Instructions.First(i=>i.Operand is FieldReference && ((FieldReference)i.Operand).Name=="trees").Previous.Operand=950;
+        M("WorldCuller","get_FullModelDistance").Body.Instructions[0].Operand=125f;
+        M("WorldCuller","get_BlurryDistance").Body.Instructions[0].Operand=235f;
+        Visible("Tick",0x3b3,20); Visible("UgolKadr",0xd2,5);
+        // Raster depth handles occlusion per pixel. A pair of rays cannot prove a whole model is hidden.
+        var tick=M("WorldCuller","Tick");
+        var startCull=At(tick,0x443);
+        startCull.OpCode=OpCodes.Br; startCull.Operand=At(tick,0x509);
+        ReplaceBody(M("WorldCuller","SkvoznoyTip"),I(OpCodes.Ldc_I4_1));
+        // All gameplay colliders remain active for distant artillery, air targets and tower platforms.
+        ReplaceBody(M("WorldCuller","Walkable"),I(OpCodes.Ldc_I4_1));
+        ReplaceBody(M("DroneFlight","Path"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),Call("FieldGameplay","Flight"));
+        var enemy=M("EnemyDrone","Update");
+        Before(enemy,At(enemy,0x87),I(OpCodes.Ldarg_0),Call("FieldGameplay","Steer"));
+        foreach(var m in new[]{M("SamMissile","Detonate"),M("EnemyDrone","ShootDown"),M("Grenade","ShootDown")})
+            Before(m,m.Body.Instructions[0],I(OpCodes.Ldarg_0),Call("FieldGameplay","AirPop"));
+        var explosion=M("Effects","Explosion");
+        Before(explosion,explosion.Body.Instructions[0],I(OpCodes.Ldarg_0),Call("FieldGameplay","Shock"));
+        var zombie=M("Zombie","TakeDamage");
+        Before(zombie,At(zombie,0x5b),I(OpCodes.Ldarg_0),Call("FieldGameplay","Death"));
+        var gun=M("PlayerController","FireGun");
+        Before(gun,At(gun,0x106),Instruction.Create(OpCodes.Ldloc,gun.Body.Variables[4]),Call("FieldGeometry","Hit"));
+        var tree=M("GameBootstrap","BuildTree");
+        foreach(var ret in tree.Body.Instructions.Where(i=>i.OpCode==OpCodes.Ret).ToArray())
+            Before(tree,ret,I(OpCodes.Ldloc_0),Call("FieldGeometry","Scenery"));
+        var wreck=M("GameBootstrap","ScatterWreckage");
+        End(wreck,I(OpCodes.Ldloc_0),Call("FieldGeometry","SceneryTransform"));
+        var landmark=M("MapLandscape","Part");
+        Before(landmark,landmark.Body.Instructions.Last(),I(OpCodes.Dup),Call("FieldGeometry","Scenery"));
+        foreach(var name in new[]{"Core","MapDepot","OreMine","Refinery"}) {
+            var create=M(name,"Create");
+            Before(create,create.Body.Instructions.Last(),I(OpCodes.Dup),Call("FieldGeometry","Prop"));
+        }
+        End(M("SupplyCrate","BuildModel"),I(OpCodes.Ldarg_0),Call("FieldGeometry","Prop"));
+        ReplaceBody(M("EngineerMaterials","Apply"),I(OpCodes.Ldarg_0),Call("FieldSurfaces","SurfaceRoot"));
+        ReplaceBody(M("EngineerMaterials","Ground"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),Call("FieldSurfaces","Ground"));
+        End(M("GameRoot","Awake"),I(OpCodes.Ldarg_0),Call("FieldSurfaces","Attach"));
+        foreach(var t in game.Types.SelectMany(Types)) {
+            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.2";
+            foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions)
+                if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
+                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.2");
+        }
+        game.Write(args[2]);
+    }
+}

@@ -1,0 +1,110 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using UnityEngine;
+
+public sealed class FieldCheck : MonoBehaviour
+{
+    const BindingFlags Flags=BindingFlags.Static|BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+    static void Check(bool pass,string label)
+    {
+        if(!pass) throw new InvalidOperationException(label);
+        Debug.Log("FIELD572 OK "+label);
+    }
+    IEnumerator Start()
+    {
+        // The command-line runner uses an isolated profile and returns a nonzero exit code on failure.
+        var steps=Run();
+        for(;;) {
+            object wait;
+            try { if(!steps.MoveNext()) break; wait=steps.Current; }
+            catch(Exception e) { Debug.LogError("FIELD572 FAIL "+e); Application.Quit(2); yield break; }
+            yield return wait;
+        }
+        Debug.Log("FIELD572 PASS");
+        Application.Quit(0);
+    }
+    IEnumerator Run()
+    {
+        yield return null;
+        var root=GetComponent<GameRoot>();
+        GameRoot.Sandbox=true;
+        GameBootstrap.MapVariant=0;
+        typeof(GameRoot).GetMethod("StartGame",Flags).Invoke(root,new object[]{false});
+        float timeout=Time.realtimeSinceStartup+90;
+        while((PlayerController.All.Count==0 || !GameRoot.IsPlaying) && Time.realtimeSinceStartup<timeout) yield return null;
+        Check(PlayerController.All.Count>0 && GameRoot.IsPlaying,"defense gameplay started");
+        var pc=PlayerController.All[0];
+        var groups=(int[][])typeof(PlayerController).GetField("BuildCategoryItems",Flags).GetValue(null);
+        int index=Array.IndexOf(groups[6],57);
+        Check(index>=0,"MLRS present in heavy catalogue");
+        float y=0;
+        for(int cat=0;cat<6;cat++) y+=38+90*Mathf.CeilToInt(groups[cat].Length/3f);
+        var viewport=new Rect(460,105,476,780);
+        var button=new Rect((index%3)*((500-42)/3f+4),y+34+(index/3)*90,(500-42)/3f,84);
+        var scroll=new Vector2(0,button.y-120);
+        var mouse=viewport.position+button.center-scroll;
+        var point=FieldGameplay.ContentPoint(viewport,mouse,scroll);
+        Check(point.HasValue && button.Contains(point.Value),"scrolled pointer maps to MLRS button");
+        Check(!FieldGameplay.ContentPoint(viewport,viewport.position-Vector2.one,scroll).HasValue,"click outside catalogue ignored");
+        Check(GameBootstrap.Maps[0].trees==950,"forest density");
+        Check(!TravelerMode.HasSavedRun && !(bool)typeof(GameRoot).GetMethod("StartTraveler",Flags).Invoke(root,new object[]{false}),"Traveler routes removed");
+        Check(PlayerController.BuildPrice(58)==new Vector2Int(900,210),"fixed price");
+        var desc=typeof(PlayerController).GetMethod("BDesc",Flags);
+        Check(!string.IsNullOrEmpty((string)desc.Invoke(null,new object[]{57})),"MLRS hover description");
+        var method=typeof(PlayerController).GetMethod("PlaceOne",Flags,null,new[]{typeof(int),typeof(Vector3),typeof(float),typeof(int)},null);
+        pc.Metal=900; pc.Oil=210;
+        Vector3 p=pc.transform.position+Vector3.right*12;
+        p.y=GameBootstrap.Hill(p.x,p.z);
+        Check((bool)method.Invoke(pc,new object[]{58,p,0f,900}) && pc.Metal==0 && pc.Oil==0,"ballistic placement consumes exact price");
+        pc.Metal=900;pc.Oil=210;
+        Check((bool)method.Invoke(pc,new object[]{57,p+Vector3.right*8,0f,PlayerController.BuildPrice(57).x}),"MLRS placement");
+        var tower=Buildable.Create(23,p+Vector3.forward*15,Quaternion.identity,pc).GetComponent<Buildable>();
+        yield return null;
+        yield return null;
+        Check(tower.GetComponentInChildren<Worksite>()!=null,"construction tools");
+        Check(tower.GetComponentInChildren<BreakablePart>()!=null,"tower mesh physics");
+        tower.LoadState(1,600,0);
+        Time.timeScale=3;
+        yield return new WaitForSeconds(2);
+        Check(!tower.GetComponent<Worksite>(),"completed construction removes tools");
+        var b=tower.GetComponent<FieldBounds>();
+        Check(b && b.local.size.y>18,"full tower bounds");
+        Physics.SyncTransforms();
+        var rayOrigin=tower.transform.position+Vector3.up*2+Vector3.back*5;
+        var hits=Physics.RaycastAll(rayOrigin,Vector3.forward,10,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        Check(!Array.Exists(hits,h=>h.collider.GetComponentInParent<WatchTower>()==tower),"open sightline between tower supports");
+        var supportRay=Physics.RaycastAll(tower.transform.position+new Vector3(2.1f,2,-6),Vector3.forward,12,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        Check(Array.Exists(supportRay,h=>h.collider.GetComponentInParent<WatchTower>()==tower),"tower post remains solid");
+        var part=tower.GetComponentInChildren<BreakablePart>();
+        var mesh=part.GetComponent<MeshFilter>();
+        part.Carve(mesh.transform.TransformPoint(mesh.sharedMesh.bounds.center),.9f);
+        Check(!mesh.sharedMesh || mesh.sharedMesh.name=="Damaged surface","voxel mesh carved");
+        var battery=UnityEngine.Object.FindFirstObjectByType<ClusterBattery>();
+        Check(battery && battery.GetComponentInChildren<MeshRenderer>(),"ballistic visual");
+        var texture=battery.GetComponentInChildren<MeshRenderer>().sharedMaterial.mainTexture;
+        Check(texture && texture.name.StartsWith("Field572/"),"original material tile");
+        var start=new Vector3(0,2,0); var end=new Vector3(15,3,20);
+        Check(FieldGameplay.Flight(start,end,0)==start && FieldGameplay.Flight(start,end,1)==end+Vector3.up*.4f,"drone path endpoints");
+        Vector3 target=p+Vector3.right*80;
+        ClusterFlight.Launch(p,target);
+        var flight=UnityEngine.Object.FindFirstObjectByType<ClusterFlight>();
+        var age=typeof(ClusterFlight).GetField("age",Flags);
+        var update=typeof(ClusterFlight).GetMethod("Update",Flags);
+        age.SetValue(flight,3.2f); update.Invoke(flight,null);
+        age.SetValue(flight,19.9f); update.Invoke(flight,null);
+        var impacts=(Vector3[])typeof(ClusterFlight).GetField("impacts",Flags).GetValue(flight);
+        Check(impacts.Length==5 && !float.IsInfinity(impacts[0].y),"five pending impacts before descent");
+        age.SetValue(flight,21.99f); update.Invoke(flight,null);
+        Check(Array.TrueForAll(impacts,v=>float.IsPositiveInfinity(v.y)),"five separate explosions");
+        Vector3 origin=p+Vector3.left*120;
+        var near=Buildable.Create(23,origin+Vector3.right*34,Quaternion.identity,pc).GetComponent<Buildable>();
+        var far=Buildable.Create(23,origin+Vector3.right*36,Quaternion.identity,pc).GetComponent<Buildable>();
+        near.LoadState(1,600,0); far.LoadState(1,600,0);
+        var enemy=Zombie.Create(origin+Vector3.forward*30,(Zombie.Kind)0);
+        FieldGameplay.Strike(origin);
+        Check(enemy.Defeated && near.Health<=0 && far.Health>0,"friendly and enemy damage across the 35 m boundary");
+        Check(GameObject.Find("Torso") && GameObject.Find("Head"),"zombie separates into physical limbs");
+        yield return null;
+    }
+}

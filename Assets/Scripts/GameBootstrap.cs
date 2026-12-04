@@ -187,7 +187,7 @@ public static class GameBootstrap
     public static readonly MapDef[] Maps =
     {
         new MapDef { name=Lang.T("Лес","Forest"), amp=3.5f, freq=0.025f, ridge=0f, channel=true, channelBed=-2f, waterPlane=1, water=-0.8f,
-            floor=new Color(0.22f,0.38f,0.18f), waterTint=new Color(0.2f,0.45f,0.85f,0.6f), trees=220, treeStyle=0,
+            floor=new Color(0.22f,0.38f,0.18f), waterTint=new Color(0.2f,0.45f,0.85f,0.6f), trees=950, treeStyle=0,
             ambient=new Color(0.35f,0.37f,0.4f), sun=new Color(1f,0.96f,0.86f), sunInt=1.1f, fog=new Color(0.6f,0.7f,0.6f), fogDensity=0f },
 
         new MapDef { name=Lang.T("Холмы","Hills"), amp=9f, freq=0.02f, ridge=0f, channel=true, channelBed=-2f, waterPlane=1, water=-0.8f,

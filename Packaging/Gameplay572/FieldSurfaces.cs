@@ -1,0 +1,135 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+// Every pixel is generated locally. Texture data is shared across the material palette.
+public static class FieldSurfaces
+{
+    enum Surface { Steel, Wood, Concrete, Soil, Foliage, Fabric, Rubber, Stone, Skin, Glass }
+    static readonly Dictionary<Surface,Texture2D> tiles=new Dictionary<Surface,Texture2D>();
+    static readonly Dictionary<long,Material> materials=new Dictionary<long,Material>();
+    const string Prefix="Field572/";
+
+    static float Noise(int x,int y,int seed)
+    {
+        unchecked {
+            uint n=(uint)(x*374761393+y*668265263+seed*69069);
+            n=(n^(n>>13))*1274126177u;
+            return ((n^(n>>16))&65535)/65535f;
+        }
+    }
+
+    static Texture2D Tile(Surface s)
+    {
+        Texture2D tile;
+        if(tiles.TryGetValue(s,out tile)) return tile;
+        const int size=64;
+        var pixels=new Color32[size*size];
+        float tau=2*Mathf.PI/size;
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++) {
+            float n=Noise(x,y,(int)s), k=.79f+.17f*n;
+            switch(s) {
+                case Surface.Steel: k=.84f+.1f*Noise(0,y,2)+.04f*n-(x%32==0?.12f:0); break;
+                case Surface.Wood: k=.77f+.14f*Mathf.Sin(8*x*tau+1.8f*Mathf.Sin(y*tau))+.08f*n; break;
+                case Surface.Concrete: k=.77f+.2f*n-(n<.035f?.26f:0); break;
+                case Surface.Soil: k=.71f+.2f*n+.08f*Mathf.Cos(3*y*tau+Mathf.Sin(2*x*tau)); break;
+                case Surface.Foliage: k=.72f+.14f*Mathf.Cos(4*(x+y)*tau)+.12f*n; break;
+                case Surface.Fabric: k=.78f+.075f*Mathf.Cos(x*Mathf.PI)+.075f*Mathf.Cos(y*Mathf.PI)+.05f*n; break;
+                case Surface.Rubber: k=.81f+.07f*n-((x+y)%16<2?.2f:0); break;
+                case Surface.Stone: k=.78f+.16f*n+.055f*Mathf.Sin(3*x*tau+Mathf.Sin(y*tau)); break;
+                case Surface.Skin: k=.87f+.085f*n+.025f*Mathf.Sin(4*y*tau); break;
+                case Surface.Glass: k=.94f+.035f*Mathf.Cos((x+y)*tau); break;
+            }
+            byte grey=(byte)(Mathf.Clamp01(k)*255);
+            pixels[y*size+x]=new Color32(grey,grey,grey,255);
+        }
+        tile=new Texture2D(size,size,TextureFormat.RGB24,true){name=Prefix+s,wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear};
+        tile.SetPixels32(pixels); tile.Apply(true,true);
+        tiles.Add(s,tile);
+        return tile;
+    }
+
+    static Surface Kind(string n,Color c)
+    {
+        if(n.Contains("glass")||n.Contains("window")) return Surface.Glass;
+        if(n.Contains("ground")||n.Contains("terrain")||n.Contains("sand")||n.Contains("road")) return Surface.Soil;
+        if(n.Contains("leaf")||n.Contains("foliage")||n.Contains("grass")||n.Contains("crown")) return Surface.Foliage;
+        if(n.Contains("trunk")||n.Contains("timber")||n.Contains("wood")||n.Contains("crate")||n.Contains("watchtower")||n.Contains("plank")) return Surface.Wood;
+        if(n.Contains("tree")||n.Contains("pine")) return c.g>c.r ? Surface.Foliage:Surface.Wood;
+        if(n.Contains("concrete")||n.Contains("wall")||n.Contains("foundation")) return Surface.Concrete;
+        if(n.Contains("stone")||n.Contains("rock")||n.Contains("rubble")) return Surface.Stone;
+        if(n.Contains("rubber")||n.Contains("tyre")||n.Contains("wheel")) return Surface.Rubber;
+        if(n.Contains("head")||n.Contains("skin")||n.Contains("arm")) return Surface.Skin;
+        if(n.Contains("zombie")||n.Contains("cloth")||n.Contains("torso")||n.Contains("leg")) return Surface.Fabric;
+        return Surface.Steel;
+    }
+
+    public static void Apply(Renderer r)
+    {
+        if(!(r is MeshRenderer || r is SkinnedMeshRenderer) || r.GetComponent<TextMesh>()) return;
+        var slots=r.sharedMaterials;
+        bool change=false;
+        for(int i=0;i<slots.Length;i++) {
+            var m=slots[i];
+            if(!m || !m.shader || m.name.StartsWith(Prefix,StringComparison.Ordinal) ||
+                (!m.HasProperty("_MainTex") && !m.HasProperty("_BaseMap"))) continue;
+            // Sprite masks, bitmap fonts, particles, HUD and holograms carry data in their alpha.
+            if(m.renderQueue>=2450 || m.shader.name.Contains("Unlit") || m.shader.name.Contains("Text")) continue;
+            Color c=m.HasProperty("_Color") ? m.color : Color.white;
+            string name=m.name+" "+r.name;
+            Transform ancestor=r.transform.parent;
+            for(int depth=0;ancestor && depth<3;depth++,ancestor=ancestor.parent) name+=" "+ancestor.name;
+            var kind=Kind(name.ToLowerInvariant(),c);
+            long key=((long)m.GetInstanceID()<<8)|(byte)kind;
+            Material finish;
+            if(!materials.TryGetValue(key,out finish) || !finish) {
+                finish=new Material(m){name=Prefix+kind+" "+m.name,enableInstancing=true};
+                var tile=Tile(kind);
+                if(finish.HasProperty("_MainTex")) finish.SetTexture("_MainTex",tile);
+                if(finish.HasProperty("_BaseMap")) finish.SetTexture("_BaseMap",tile);
+                materials[key]=finish;
+            }
+            slots[i]=finish;
+            change=true;
+        }
+        if(change) r.sharedMaterials=slots;
+    }
+
+    public static void SurfaceRoot(GameObject root)
+    {
+        foreach(var r in root.GetComponentsInChildren<Renderer>(true)) Apply(r);
+    }
+
+    public static void Ground(GameObject root,bool desert) { SurfaceRoot(root); }
+
+    public static void Attach(GameRoot root)
+    {
+        if(!root.GetComponent<FieldScene>()) root.gameObject.AddComponent<FieldScene>();
+    }
+}
+
+public sealed class FieldScene : MonoBehaviour
+{
+    IEnumerator Start()
+    {
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"-field572-check")>=0)
+            gameObject.AddComponent<FieldCheck>();
+        var stack=new Stack<Transform>();
+        while(true) {
+            var scene=gameObject.scene;
+            if(scene.IsValid()) foreach(var root in scene.GetRootGameObjects()) stack.Push(root.transform);
+            int count=0;
+            while(stack.Count>0) {
+                var t=stack.Pop();
+                if(!t) continue;
+                var r=t.GetComponent<Renderer>();
+                if(r) FieldSurfaces.Apply(r);
+                if(r is MeshRenderer meshRenderer) FieldGeometry.ExistingSurface(meshRenderer);
+                for(int i=t.childCount-1;i>=0;i--) stack.Push(t.GetChild(i));
+                if(++count==192) { count=0; yield return null; }
+            }
+            yield return new WaitForSecondsRealtime(3);
+        }
+    }
+}
