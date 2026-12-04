@@ -60,6 +60,7 @@ internal static class PatchPlayer
     static void ExposeLoadingMethods()
     {
         M("GameBootstrap","BuildTree").IsPublic=true;
+        M("DeathTrain","CenterOfTrackAt").IsPublic=true;
         M("Buildable","RebuildVisual").IsPublic=true;
         M("WorldCuller","UpdateBody").IsPublic=true;
         Type("WorldCuller").Fields.Single(f=>f.Name=="lodMiddle").IsPublic=true;
@@ -264,6 +265,26 @@ internal static class PatchPlayer
             Instruction.Create(OpCodes.Ldfld,Type("Buildable").Fields.Single(f=>f.Name=="visual")),Call("FieldGameplay","Built"));
 
         // Keep the consist intact while other targets and removable fittings retain their gameplay.
+        var beginFlight=M("DeathTrain","BeginSupplyFlight");
+        // Sample the selected rail at the landing coordinate, including station diversions.
+        var landingProbe=At(beginFlight,0x49);
+        for(var i=landingProbe;i.Offset<=0x5c;i=i.Next){i.OpCode=OpCodes.Nop;i.Operand=null;}
+        Before(beginFlight,landingProbe,I(OpCodes.Ldarg_0),I(OpCodes.Ldloc_1),Instruction.Create(OpCodes.Call,M("DeathTrain","CenterOfTrackAt")));
+        var flight=M("DeathTrain","UpdateSupplyFlight");
+        var plane=Type("DeathTrain").Fields.Single(f=>f.Name=="supplyPlane");
+        var landing=Type("DeathTrain").Fields.Single(f=>f.Name=="supplyLanding");
+        var side=Type("DeathTrain").Fields.Single(f=>f.Name=="supplyFlightSide");
+        var pose=At(flight,0x16a);
+        for(var i=pose;i.Offset<0x222;i=i.Next){i.OpCode=OpCodes.Nop;i.Operand=null;}
+        Before(flight,pose,I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,plane),
+            I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,landing),I(OpCodes.Ldarg_0),Instruction.Create(OpCodes.Ldfld,side),
+            Instruction.Create(OpCodes.Ldloc,flight.Body.Variables[4]),Call("FieldRailSupply","Fly"));
+        At(flight,0x2c0).Operand=.35f;
+        At(flight,0x2d3).Operand=0f;
+        var restoreFlight=M("DeathTrain","LoadSupplyFlight");
+        var savedLanding=At(restoreFlight,0x31);
+        Before(restoreFlight,At(restoreFlight,0x2b),I(OpCodes.Ldarg_0));
+        Before(restoreFlight,savedLanding,Call("FieldRailSupply","AlignLanding"));
         ReplaceBody(M("DeathTrain","DamageTrain"));
         ReplaceBody(M("DeathTrain","DamageWagon"));
         var mode=M("GameRoot","DrawEngineerModeSelection");

@@ -42,6 +42,23 @@ public sealed class FieldCheck : MonoBehaviour
             typeof(DeathTrain).GetMethod("DamageTrain",Flags).Invoke(train,new object[]{1000000f});
             typeof(DeathTrain).GetMethod("DamageTrainAt",Flags).Invoke(train,new object[]{cars[cars.Length-1].position,1000000f});
             Check(train.TrainHealth==hp && train.Wagons.Count==cars.Length && cars[cars.Length-1] && cars[cars.Length-1].IsChildOf(train.Consist),"locomotive and tail survive destructive hits");
+            var trainType=typeof(DeathTrain);
+            Physics.SyncTransforms();
+            trainType.GetMethod("BeginSupplyFlight",Flags).Invoke(train,new object[]{train.Consist.position+Vector3.forward*20});
+            Check((bool)trainType.GetProperty("SupplyFlightActive",Flags).GetValue(train,null),"rail supply flight started");
+            var landing=(Vector3)trainType.GetField("supplyLanding",Flags).GetValue(train);
+            Check(Mathf.Abs(landing.x-train.CenterOfTrackAt(landing.z))<.05f,"supplies land on selected rails");
+            var flightStart=trainType.GetField("supplyFlightStart",Flags);
+            flightStart.SetValue(train,train.Elapsed-7);
+            trainType.GetMethod("UpdateSupplyFlight",Flags).Invoke(train,null);
+            var plane=(Transform)trainType.GetField("supplyPlane",Flags).GetValue(train);
+            Check(plane && Mathf.Abs(plane.position.z-landing.z)<.05f && Mathf.Abs(plane.position.x-landing.x)<.05f,"aircraft over drop at release");
+            flightStart.SetValue(train,train.Elapsed-18);
+            trainType.GetMethod("UpdateSupplyFlight",Flags).Invoke(train,null);
+            var oldPlayer=train.Player.transform.position;
+            train.Player.transform.position=landing+Vector3.up;
+            Check((bool)trainType.GetMethod("TryCollectAirdrop",Flags).Invoke(train,null),"player collects crate on rails");
+            train.Player.transform.position=oldPlayer;
             var stream=typeof(TrainCanyon).GetMethod("LateUpdate",Flags);
             foreach(int boundary in new[]{5000,20200,33000,48000,55500}) {
                 var delta=Vector3.forward*(boundary-2-train.Consist.position.z);
