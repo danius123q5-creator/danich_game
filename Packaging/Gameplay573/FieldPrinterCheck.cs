@@ -49,7 +49,11 @@ public sealed class FieldPrinterCheck:MonoBehaviour
         Make(bad,"<component p:path='/3D/Objects/one.model' objectid='3' transform='40 0 0 0 1 0 0 0 1 0 0 0'/>");
         rejected=false;try{Field3mf.Read(bad,CancellationToken.None);}catch(InvalidDataException){rejected=true;}Check(rejected,"oversized placement rejected");
         Check(!workshop.LoadPath(file)&&!workshop.BeginPrint(),"no drive or preflight bypass");
-        workshop.Drive(true);yield return new WaitForSecondsRealtime(.8f);
+        var camera=workshop.InspectionCamera;var hardware=workshop.Hardware;
+        var card=camera.WorldToScreenPoint(hardware.card.position);
+        var slot=camera.WorldToScreenPoint(hardware.body.TransformPoint(hardware.port));
+        workshop.Pointer(card,true,true);workshop.Pointer(slot,false,true);workshop.Pointer(slot,false,false);
+        yield return new WaitForSecondsRealtime(.8f);
         workshop.Browse(dir);
         float deadline=Time.realtimeSinceStartup+8;
         while(workshop.FileIndex(file)<0 && Time.realtimeSinceStartup<deadline)yield return null;
@@ -57,13 +61,31 @@ public sealed class FieldPrinterCheck:MonoBehaviour
         Check(workshop.PickFile(workshop.FileIndex(file)),"select real file for virtual drive");
         float until=Time.realtimeSinceStartup+10;while(!workshop.HasFile && Time.realtimeSinceStartup<until)yield return null;
         Check(workshop.HasFile&&!workshop.Ready,"preview before setup");
+        var door=camera.WorldToScreenPoint(hardware.door.TransformPoint(new Vector3(1.49f,1.44f,0)));
+        workshop.Pointer(door,true,true);Check(workshop.DoorOpened,"click glass door");yield return new WaitForSecondsRealtime(1);
+        for(int n=0;n<5;n++){
+            bool visible=false;
+            foreach(var r in hardware.nodes[n].root.GetComponentsInChildren<Renderer>()){
+                workshop.Pointer(camera.WorldToScreenPoint(r.bounds.center),false,false);
+                if(workshop.Hovered==n){visible=true;break;}
+            }
+            Check(visible,"visible mesh pick "+n);
+        }
         for(int i=0;i<5;i++){
-            workshop.Select(i);yield return new WaitForSecondsRealtime(1.4f);
+            bool clicked=false;
+            foreach(var r in hardware.nodes[i].root.GetComponentsInChildren<Renderer>()){
+                var point=camera.WorldToScreenPoint(r.bounds.center);
+                workshop.Pointer(point,false,false);
+                if(workshop.Hovered==i){workshop.Pointer(point,true,true);clicked=true;break;}
+            }
+            Check(clicked,"click assembly "+i);
+            yield return new WaitForSecondsRealtime(1.4f);
             Check(workshop.Spread(i)>.88f,"exploded assembly "+i);
             if(i==0){workshop.Setting(0,170);workshop.Test(0);yield return new WaitForSecondsRealtime(1.3f);Check(!workshop.Passed(0),"failed hotend test");workshop.Setting(0,210);}
             Check(workshop.Test(i),"start module diagnostic "+i);yield return new WaitForSecondsRealtime(1.4f);
             Check(workshop.Passed(i),"module passed "+i);
             if(i==0){ScreenCapture.CaptureScreenshot(Path.Combine(dir,"02-hotend.png"));yield return new WaitForSecondsRealtime(.2f);}
+            workshop.Select(-1);yield return new WaitForSecondsRealtime(1.35f);
         }
         Check(workshop.Ready,"five diagnostics ready");workshop.Setting(0,215);Check(!workshop.Ready,"changed setting invalidates test");
         workshop.Select(0);workshop.Test(0);yield return new WaitForSecondsRealtime(1.3f);
@@ -72,8 +94,11 @@ public sealed class FieldPrinterCheck:MonoBehaviour
         workshop.TickPrint(2);Check(workshop.Working&&!workshop.Complete,"intermediate layers");
         ScreenCapture.CaptureScreenshot(Path.Combine(dir,"03-print.png"));yield return null;
         workshop.TickPrint(2000);Check(workshop.Complete&&!workshop.Working,"last layer");
+        Check(workshop.LoadPath(sample),"load spiral from kit");
+        while(!workshop.Ready && Time.realtimeSinceStartup<until+90)yield return null;
+        Check(workshop.BeginPrint(),"print spiral");workshop.TickPrint(2000);Check(workshop.Complete,"spiral complete");
         workshop.Select(-1);yield return new WaitForSecondsRealtime(1);
         ScreenCapture.CaptureScreenshot(Path.Combine(dir,"01-workshop.png"));yield return new WaitForSecondsRealtime(.25f);
-        workshop.Close();yield return null;Check(!FieldPrinter.IsOpen(),"return to game menu");
+        workshop.Close();yield return null;Check(!FieldPrinter.IsOpen(),"return to game menu");yield return new WaitForSecondsRealtime(1);ScreenCapture.CaptureScreenshot(Path.Combine(dir,"04-menu.png"));yield return new WaitForSecondsRealtime(.4f);
     }
 }

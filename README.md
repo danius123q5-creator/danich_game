@@ -12,7 +12,7 @@
 
 В пятом режиме можно вставить виртуальную флешку в Bambu Lab P1S, загрузить свой файл 3MF с компьютера, настроить пять узлов и наблюдать послойную печать.
 
-![Мастерская Bambu Lab P1S в игре](docs/screenshots/printer-workshop-575.jpg)
+![Мастерская Bambu Lab P1S в игре](docs/screenshots/printer-workshop-576.jpg)
 
 ## Скриншоты из игры
 

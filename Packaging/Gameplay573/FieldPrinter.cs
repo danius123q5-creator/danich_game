@@ -17,7 +17,7 @@ public sealed class FieldPrinter:MonoBehaviour
     readonly bool[] tested=new bool[5];
     int selected=-1,testing=-1,stock,layerChoice=1,layer,layers;
     readonly float[] thickness={.12f,.2f,.28f};
-    float timer,usb,elapsed,layerTime,spin,viewYaw=24,viewPitch=15,zoom=1,temperature=22;
+    float timer,usb,elapsed,layerTime,spin,viewYaw=-12,viewPitch=3,zoom=1,temperature=22;
     bool inserted,printing,paused,done,enterPath,exiting,confirmExit,oldFog,oldCursor;
     CursorLockMode oldLock;
     bool browsing;
@@ -29,7 +29,7 @@ public sealed class FieldPrinter:MonoBehaviour
     Field3mf cardFile;FieldPrinterJob job;FieldPrinterModel model;GameObject studio;Camera lens;
     Material plastic,fresh;Transform lights;readonly List<Camera> suspended=new List<Camera>();
     Task<Field3mf> load;CancellationTokenSource cancel;Vector2 panelScroll;
-    GUIStyle heading,label,small,button;Texture2D pixel;
+    GUIStyle hintStyle,heading,label,small,button;Texture2D pixel;
     static readonly Color paper=new Color(.88f,.93f,.91f),mint=new Color(.37f,.91f,.70f),panel=new Color(.065f,.087f,.10f),line=new Color(.17f,.22f,.23f);
     public static bool IsOpen(){return instance && !instance.exiting;}
     public static void Open(GameRoot root){if(!IsOpen())instance=root.gameObject.AddComponent<FieldPrinter>();}
@@ -63,11 +63,42 @@ public sealed class FieldPrinter:MonoBehaviour
         var t=new GameObject("Софтбокс");t.transform.SetParent(lights,false);t.transform.localPosition=p;
         var l=t.AddComponent<Light>();l.type=LightType.Point;l.range=12;l.intensity=power;l.color=color;l.cullingMask=1<<FieldPrinterModel.Layer;
     }
+    bool doorOpen,dragging,openFiles;
+    internal Camera InspectionCamera {get{return lens;}}
+    internal FieldPrinterModel Hardware {get{return model;}}
+    internal int Hovered {get{return hover;}}
+    internal bool DoorOpened {get{return doorOpen;}}
+    float dragDepth;
+    Vector3 grip;
+    int hover=-1;
+    public void Door(bool open){doorOpen=open;}
+    internal void Pointer(Vector3 mouse,bool down,bool held){
+        if(selected>=0||browsing||printing||Busy||confirmExit)return;
+        if(down)Physics.SyncTransforms();
+        RaycastHit hit;Transform picked=null;hover=-1;
+        if(Physics.Raycast(lens.ScreenPointToRay(mouse),out hit,40,1<<FieldPrinterModel.Layer))picked=hit.transform;
+        if(doorOpen && picked)for(int i=0;i<5;i++)if(picked.IsChildOf(model.nodes[i].root)){hover=i;break;}
+        if(down&&picked){
+            if(picked.IsChildOf(model.card)){
+                dragging=true;dragDepth=lens.WorldToScreenPoint(model.card.position).z;
+                grip=model.card.position-lens.ScreenToWorldPoint(new Vector3(mouse.x,mouse.y,dragDepth));
+            }else if(picked.IsChildOf(model.door)){Door(!doorOpen);}
+            else if(hover>=0)Select(hover);
+        }
+        if(!dragging)return;
+        model.card.position=lens.ScreenToWorldPoint(new Vector3(mouse.x,mouse.y,dragDepth))+grip;
+        if(!held){
+            var slot=lens.WorldToScreenPoint(model.body.TransformPoint(model.port));
+            bool inside=Vector2.Distance((Vector2)mouse,(Vector2)slot)<36*Scale();
+            dragging=false;Drive(inside);usb=inside?1:0;
+            if(inside && !HasFile)openFiles=true;
+        }
+    }
     void Focus(float dt,bool snap){
         var root=studio.transform;
-        float side=Mathf.Clamp(378f/UIWidth(),.25f,.42f);
+        float side=selected<0?0:-Mathf.Min(.36f,360f/UIWidth());
         var target=selected<0?root.TransformPoint(new Vector3(0,1.9f,0)):model.nodes[selected].root.position;
-        float dist=selected<0?8.8f*zoom:selected==2||selected==3?4.1f:2.0f;
+        float dist=selected<0?8.8f*zoom:selected==2||selected==3?6.7f:3.35f;
         float aspect=Mathf.Max(.4f,(float)Screen.width/Mathf.Max(1,Screen.height));
         dist*=Mathf.Max(1,1.18f/(aspect*(1-side)));
         var direction=Quaternion.Euler(selected<0?viewPitch:13,selected<0?viewYaw:(selected==4?18:-16),0)*Vector3.back;
@@ -80,7 +111,7 @@ public sealed class FieldPrinter:MonoBehaviour
             var node=model.nodes[i];bool close=i==selected && Vector3.Distance(lens.transform.position,desired)<dist*.30f;
             node.Explode(Mathf.MoveTowards(node.amount,close?1:0,dt*2.15f));
         }
-        model.door.localRotation=Quaternion.Euler(0,Mathf.LerpAngle(model.door.localEulerAngles.y,selected>=0||printing?72:0,a),0);
+        model.door.localRotation=Quaternion.Euler(0,Mathf.LerpAngle(model.door.localEulerAngles.y,doorOpen?98:0,a),0);
     }
     static float UIWidth(){return Screen.width/Scale();}
     static float Scale(){return Mathf.Clamp(Mathf.Min(Screen.height/720f,Screen.width/1000f),.48f,2.4f);}
@@ -91,7 +122,12 @@ public sealed class FieldPrinter:MonoBehaviour
     public bool Working {get{return printing;}}
     public bool Complete {get{return done;}}
     public float Spread(int i){return model.nodes[i].amount;}
-    public void Select(int i){if(!Busy){selected=i;panelScroll=Vector2.zero;}}
+    public void Select(int i){
+        if(Busy || (i>=0 && !doorOpen))return;
+        selected=i;panelScroll=Vector2.zero;
+        var parts=model.body.GetComponentsInChildren<Renderer>();
+        foreach(var r in parts)if(r)r.enabled=i<0||r.transform.IsChildOf(model.nodes[i].root);
+    }
     public void Drive(bool insert){
         if(printing||testing>=0)return;
         if(!insert)CancelImport();inserted=insert;enterPath=false;
@@ -137,7 +173,7 @@ public sealed class FieldPrinter:MonoBehaviour
         note=ok?names[i]+" — тест пройден.":names[i]+" — вне рабочего диапазона выбранного профиля. Измени настройку.";
     }
     public bool BeginPrint(){
-        if(!Ready)return false;printing=true;paused=false;done=false;selected=-1;elapsed=0;layer=0;
+        if(!Ready)return false;Select(-1);printing=true;paused=false;done=false;selected=-1;elapsed=0;layer=0;
         layers=Mathf.Max(1,Mathf.CeilToInt(cardFile.millimeters.y/thickness[layerChoice]));
         layerTime=Mathf.Clamp(.24f*100/values[3]*100/values[1],.09f,.72f);
         job.Reset();job.Slice(0);PositionPrint(0);note="Печать на P1S";return true;
@@ -162,13 +198,14 @@ public sealed class FieldPrinter:MonoBehaviour
         if(Input.GetKeyDown(KeyCode.Escape)){
             if(browsing){browsing=false;listing=null;}else if(enterPath)enterPath=false;else if(confirmExit)confirmExit=false;else if(printing)confirmExit=true;else if(selected>=0 && testing<0)Select(-1);else Close();return;
         }
-        if(selected<0&&Input.mousePosition.x<Screen.width-378*Scale()){
+        Pointer(Input.mousePosition,Input.GetMouseButtonDown(0),Input.GetMouseButton(0));
+        if(selected<0&&!browsing&&!dragging){
             if(Input.GetMouseButton(1)){viewYaw+=Input.GetAxisRaw("Mouse X")*3;viewPitch=Mathf.Clamp(viewPitch-Input.GetAxisRaw("Mouse Y")*2.5f,-4,49);}
             zoom=Mathf.Clamp(zoom-Input.mouseScrollDelta.y*.075f,.70f,1.35f);
         }
         usb=Mathf.MoveTowards(usb,inserted?1:0,dt*1.8f);
-        model.card.localPosition=Vector3.Lerp(model.looseCard,model.port+Vector3.back*.12f,Mathf.SmoothStep(0,1,usb))+Vector3.up*(Mathf.Sin(Mathf.PI*usb)*.45f);
-        Poll();PollFolder();
+        if(!dragging)model.card.localPosition=Vector3.Lerp(model.looseCard,model.port+Vector3.back*.12f,Mathf.SmoothStep(0,1,usb))+Vector3.up*(Mathf.Sin(Mathf.PI*usb)*.45f);
+        Poll();PollFolder();if(openFiles){openFiles=false;Browse(folder??Path.Combine(Path.GetDirectoryName(Application.dataPath),"PrinterSamples"));}
         if(testing>=0){timer+=dt;float a=Mathf.Clamp01(timer/1.15f);
             if(testing==0||testing==2)temperature=Mathf.Lerp(22,values[testing],a);
             if(testing==3)model.head.localPosition=new Vector3(Mathf.Sin(a*Mathf.PI*2)*.70f,3.02f,-.13f);
@@ -237,6 +274,7 @@ public sealed class FieldPrinter:MonoBehaviour
     void Styles(){
         if(heading!=null)return;pixel=Texture2D.whiteTexture;
         label=new GUIStyle(GUI.skin.label){fontSize=16,wordWrap=true,alignment=TextAnchor.MiddleLeft};label.normal.textColor=paper;
+        hintStyle=new GUIStyle(label){alignment=TextAnchor.MiddleCenter,fontSize=15};
         small=new GUIStyle(label){fontSize=13};small.normal.textColor=new Color(.70f,.78f,.77f);
         heading=new GUIStyle(label){fontSize=23,fontStyle=FontStyle.Bold};
         button=new GUIStyle(label){fontSize=16,alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold};
@@ -244,43 +282,36 @@ public sealed class FieldPrinter:MonoBehaviour
     void Fill(Rect r,Color c){var old=GUI.color;GUI.color=c;GUI.DrawTexture(r,pixel);GUI.color=old;}
     bool Btn(Rect r,string text,bool active=true,bool accent=false){
         var hover=r.Contains(Event.current.mousePosition);Fill(r,!active?new Color(.12f,.15f,.16f):accent?new Color(.10f,hover?.48f:.37f,.29f):hover?new Color(.22f,.29f,.30f):line);
+        if(active && (hover||accent))Fill(new Rect(r.x,r.y,3,r.height),mint);
         var previous=GUI.enabled;GUI.enabled=previous&&active;bool clicked=GUI.Button(r,text,button);GUI.enabled=previous;return clicked;
     }
     void OnGUI(){
         if(exiting)return;Styles();var matrix=GUI.matrix;var color=GUI.color;int depth=GUI.depth;
-        GUI.depth=-2000;GUI.color=Color.white;float scale=Scale(),w=Screen.width/scale,h=Screen.height/scale,p=w-378;
+        GUI.depth=-2000;GUI.color=Color.white;float scale=Scale(),w=Screen.width/scale,h=Screen.height/scale,p=w;
         GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
         try{
-            Fill(new Rect(p,0,378,h),panel);Fill(new Rect(p,0,2,h),mint);float x=p+19,y=18;
-            GUI.Label(new Rect(x,y,340,36),"Bambu Lab P1S",heading);y+=42;
-            GUI.Label(new Rect(x,y,340,35),"Мастерская 3D-печати   /   256 × 256 × 256 мм",small);y+=42;
-            if(browsing){DrawBrowser(x,y,h);return;}
+            float x=22,y=72;
+            if(browsing){x=(w-360)/2;Fill(new Rect(x-12,54,366,h-76),panel);DrawBrowser(x,y,h-22);return;}
             if(selected<0 && !printing){
-                GUI.Label(new Rect(x,y,340,26),"Носитель и модель",label);y+=32;
-                if(Btn(new Rect(x,y,340,35),inserted?"Извлечь флешку":"Вставить флешку в принтер",!Busy,!inserted))Drive(!inserted);y+=41;
-                if(Btn(new Rect(x,y,252,36),load!=null?"Чтение…":"Открыть файл .3mf",inserted&&usb>.99f&&!Busy,inserted&&!HasFile)){
-                    Browse(folder??Path.Combine(Path.GetDirectoryName(Application.dataPath),"PrinterSamples"));
-                }
-                if(Btn(new Rect(x+258,y,82,36),"Путь…",inserted&&usb>.99f&&!Busy))enterPath=!enterPath;y+=43;
-                if(enterPath){
-                    path=GUI.TextField(new Rect(x,y,340,32),path);y+=37;
-                    if(Btn(new Rect(x,y,340,32),"Загрузить по пути",!string.IsNullOrWhiteSpace(path)))LoadPath(path.Trim().Trim('"'));y+=38;
-                }
-                if(HasFile){
-                    var d=cardFile.millimeters;GUI.Label(new Rect(x,y,340,42),cardFile.file+"\n"+string.Format("{0:0.#} × {1:0.#} × {2:0.#} мм  ·  {3:N0} граней",d.x,d.z,d.y,cardFile.triangles.Length/3),small);y+=48;
-                }
-                GUI.Label(new Rect(x,y,340,28),"Настройка узлов   "+Array.FindAll(tested,v=>v).Length+"/5",label);y+=32;
-                for(int i=0;i<5;i++){if(Btn(new Rect(x,y,340,33),names[i]+(tested[i]?"   ✓":"   ›"),!Busy))Select(i);y+=37;}
-                if(Btn(new Rect(x,y,340,40),done?"Напечатать ещё раз":"Начать печать",Ready,true))BeginPrint();y+=45;
+                if(dragging){var slot=lens.WorldToScreenPoint(model.body.TransformPoint(model.port));GUI.Box(new Rect(slot.x/scale-32,h-slot.y/scale-15,64,30),"СЛОТ");}
+                if(inserted && Btn(new Rect(w/2-160,h-98,154,35),"Файл .3mf",!Busy))Browse(folder??Path.Combine(Path.GetDirectoryName(Application.dataPath),"PrinterSamples"));
+                if(inserted && Btn(new Rect(w/2,h-98,160,35),done?"Повторить":"Начать печать",Ready,true))BeginPrint();
+                string hint=hover>=0?names[hover]:dragging?"Поднеси флешку к слоту":!inserted?"Перетащи флешку со стола в слот под дисплеем":!doorOpen?"Нажми на дверцу, чтобы открыть":"Нажми на деталь внутри принтера";
+                if(load!=null)hint="Чтение модели…";
+                else if(note.StartsWith("Не удалось"))hint=note;
+                else if(done && HasFile && hover<0)hint="Печать завершена · "+cardFile.file;
+                else if(HasFile && hover<0)hint=cardFile.file+"   ·   Проверено узлов "+Array.FindAll(tested,v=>v).Length+"/5";
+                float width=Mathf.Min(620,w-60);var hintBox=new Rect((w-width)/2,h-55,width,40);
+                Fill(hintBox,panel);Fill(new Rect(hintBox.x,hintBox.y,3,40),mint);GUI.Label(hintBox,hint,hintStyle);
             }else if(printing){
-                GUI.Label(new Rect(x,y,340,35),paused?"Печать приостановлена":"Печать слоя",heading);y+=48;
+                Fill(new Rect(x-10,y-9,360,305),panel);GUI.Label(new Rect(x,y,340,35),paused?"Печать приостановлена":"Печать слоя",heading);y+=48;
                 GUI.Label(new Rect(x,y,340,40),cardFile.file,label);y+=42;
                 Fill(new Rect(x,y,340,8),line);Fill(new Rect(x,y,340*layer/layers,8),mint);y+=18;
                 GUI.Label(new Rect(x,y,340,35),"Слой "+layer+" / "+layers+"   ·   "+Mathf.RoundToInt(100f*layer/layers)+" %",label);y+=42;
                 if(Btn(new Rect(x,y,340,36),paused?"Продолжить":"Пауза"))paused=!paused;y+=42;
                 if(Btn(new Rect(x,y,340,36),"Отменить печать"))CancelPrint();y+=42;
             }else{
-                int i=selected;
+                Fill(new Rect(x-10,y-9,360,440),panel);int i=selected;
                 if(Btn(new Rect(x,y,340,34),"‹   К обзору принтера",testing<0))Select(-1);y+=42;
                 GUI.Label(new Rect(x,y,340,36),names[i],heading);y+=42;
                 GUI.Label(new Rect(x,y,340,42),descriptions[i],small);y+=55;
@@ -293,9 +324,10 @@ public sealed class FieldPrinter:MonoBehaviour
                 if(testing==i){Fill(new Rect(x,y,340*Mathf.Clamp01(timer/1.15f),5),mint);y+=9;
                     if(i==0||i==2){GUI.Label(new Rect(x,y,340,28),"Датчик   "+Mathf.RoundToInt(temperature)+" °C",small);y+=29;}}
             }
-            GUI.Label(new Rect(x,y,340,58),note,small);
+            if(selected>=0||printing)GUI.Label(new Rect(x,y,340,58),note,small);
+            if(selected<0&&!printing){GUI.Label(new Rect(154,16,250,38),"Bambu Lab P1S",heading);}
             if(Btn(new Rect(18,18,118,34),"‹   В меню")){if(printing)confirmExit=true;else Close();}
-            if(selected<0){GUI.Label(new Rect(20,h-42,p-30,32),"ПКМ — повернуть     Колесо — приблизить",label);}
+
             if(confirmExit){float cx=(p-315)/2,cy=h/2-62;Fill(new Rect(cx,cy,315,128),panel);GUI.Label(new Rect(cx+15,cy+10,290,34),"Остановить печать и выйти?",label);if(Btn(new Rect(cx+10,cy+62,140,40),"Остаться"))confirmExit=false;if(Btn(new Rect(cx+160,cy+62,145,40),"Выйти"))Close();}
         }finally{GUI.matrix=matrix;GUI.color=color;GUI.depth=depth;}
     }

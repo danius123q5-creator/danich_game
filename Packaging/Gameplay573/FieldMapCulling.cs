@@ -39,7 +39,7 @@ public sealed class FieldMapCulling : MonoBehaviour
         current.roots.Add(root,item);
     }
 
-    public static void Tree(GameObject root,int seed,int style) { Register(root,"tree/"+style+"/"+(seed%5)); }
+    public static void Tree(GameObject root,int seed,int style) { FieldTree.Attach(root);Register(root,"tree/"+style+"/"+(seed%5)); }
     public static void Children(Transform group)
     {
         if(group) foreach(Transform child in group) Register(child.gameObject,child.name);
@@ -72,6 +72,7 @@ public sealed class FieldMapCulling : MonoBehaviour
             Item item;
             if(!current.roots.TryGetValue(t.gameObject,out item)) continue;
             item.detailedOnly=true; item.dirty=true;
+            if(item.card)item.card.gameObject.SetActive(false);
             return;
         }
     }

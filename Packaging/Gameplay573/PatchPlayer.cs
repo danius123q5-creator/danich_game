@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Collections.Generic;
 using Mono.Cecil;
@@ -263,6 +263,7 @@ internal static class PatchPlayer
         End(M("Buildable","RebuildVisual"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_0),
             Instruction.Create(OpCodes.Ldfld,Type("Buildable").Fields.Single(f=>f.Name=="visual")),Call("FieldGameplay","Built"));
 
+        ReplaceBody(M("EngineerUI","Surface"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),I(OpCodes.Ldarg_3),Call("FieldPresentation","Surface"));
         var mode=M("GameRoot","DrawEngineerModeSelection");
         // The fifth slot opens the workshop. Use the existing menu transition and keep retired saves retired.
         At(mode,0x2a0).Operand="Симулятор 3D-принтера";
@@ -396,7 +397,7 @@ internal static class PatchPlayer
         Before(log,record,Call("FieldFrameTiming","RecordFrame"),Instruction.Create(OpCodes.Brtrue,record),I(OpCodes.Ret));
         // Queue after the caller finishes configuring new renderers. Preserve the result on the IL stack.
         foreach(var t in game.Types.SelectMany(Types)) {
-            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.5";
+            foreach(var f in t.Fields.Where(f=>f.HasConstant && f.Constant as string=="5.7.1.1")) f.Constant="5.7.6";
             foreach(var m in t.Methods.Where(m=>m.HasBody)) foreach(var i in m.Body.Instructions.ToArray()) {
                 var target=i.Operand as MethodReference;
                 if(target!=null && (i.OpCode==OpCodes.Call || i.OpCode==OpCodes.Callvirt)) {
@@ -416,7 +417,7 @@ internal static class PatchPlayer
                         }
                     }
                     if(i.OpCode==OpCodes.Ldstr && ((string)i.Operand).Contains("5.7.1.1"))
-                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.5");
+                    i.Operand=((string)i.Operand).Replace("5.7.1.1","5.7.6");
             }
         }
         InstallStagedLoading();

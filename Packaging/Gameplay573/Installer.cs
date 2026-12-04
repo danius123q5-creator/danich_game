@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 static class Installer
 {
-    const string Version="5.7.5";
+    const string Version="5.7.6";
     const string Prefix="Engineer Defense "+Version+"/";
     [STAThread]
     static int Main(string[] args)

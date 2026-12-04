@@ -212,6 +212,23 @@ public sealed class FieldCheck : MonoBehaviour
                 }
             }
         }
+        var liveTree=GameBootstrap.World.Find("Tree").GetComponent<FieldTree>();
+        var wood=liveTree.stem;
+        var trunkPos=liveTree.transform.position+Vector3.up*.55f;
+        RaycastHit trunkHit;
+        var ray=new Ray(trunkPos-Vector3.forward*2,Vector3.forward);
+        Check(FieldGeometry.Surface(wood).Raycast(ray,out trunkHit,4),"tree trunk blocks real ray");
+        for(int strikes=0;strikes<5 && !liveTree.GetComponent<Rigidbody>();strikes++)FieldGeometry.Hit(trunkHit);
+        var body=liveTree.GetComponent<Rigidbody>();
+        Check(body && body.useGravity && liveTree.GetComponent<CapsuleCollider>().enabled,"severed tree has gravity and contact collider");
+        var beforeFall=body.rotation;yield return new WaitForSeconds(.5f);
+        Check(Quaternion.Angle(beforeFall,body.rotation)>2,"fallen tree rotates with canopy");
+        var second=Array.Find(GameBootstrap.World.GetComponentsInChildren<FieldTree>(),candidate=>candidate!=liveTree);
+        var blastOrigin=second.transform.position;
+        FieldGeometry.Blast(blastOrigin,20);
+        while(FieldGeometry.PendingBlasts>0){FieldGeometry.FlushBlasts();yield return null;}
+        yield return null;Check(!second || !second.gameObject.activeInHierarchy,"destroyed tree removes entire canopy");
+
         observer.tag="Untagged";observer.enabled=false;camera.tag="MainCamera";Destroy(observer.gameObject);
         yield return null;
         var position=tower.transform.position;

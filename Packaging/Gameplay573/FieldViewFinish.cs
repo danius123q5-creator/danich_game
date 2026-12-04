@@ -7,7 +7,7 @@ public static class FieldViewFinish
     static readonly Dictionary<Color32,Material> finishes=new Dictionary<Color32,Material>();
     static Texture2D grain,brushed;
     // Build bevels in physical proportions, then transform back into the unit cube's local space.
-    static Mesh Bevel(Vector3 size)
+    internal static Mesh Bevel(Vector3 size)
     {
         if(shapes.TryGetValue(size,out var cached)) return cached;
         var pos=new List<Vector3>();var normals=new List<Vector3>();var uv=new List<Vector2>();var indices=new List<int>();

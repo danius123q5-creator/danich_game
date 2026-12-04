@@ -280,12 +280,15 @@ public sealed class BreakablePart : MonoBehaviour
     {
         if(!intact || !filter) return;
         if(!filter.sharedMesh) return;
+        var tree=GetComponentInParent<FieldTree>();
+        if(tree && tree.Damage(filter,point,radius))return;
         var bounds=GetComponent<Renderer>().bounds;
         // Whole pieces inside a blast do not need a voxel lattice or a new collider mesh.
         if((bounds.center-point).magnitude+bounds.extents.magnitude<=radius) {
             intact.enabled=false;
             if(collision) collision.enabled=false;
             filter.sharedMesh=null;
+            if(tree && tree.stem==filter){tree.RemoveTree();return;}
             FieldMapCulling.Damaged(transform);
             var m=GetComponent<Renderer>().sharedMaterial;
             var tint=m && m.HasProperty("_Color")?m.color:Color.gray;
@@ -318,6 +321,7 @@ public sealed class BreakablePart : MonoBehaviour
             if(collision) collision.enabled=false;
             // A culled renderer may later be re-enabled by the world manager. Empty the mesh too.
             filter.sharedMesh=null;
+            if(tree && tree.stem==filter){tree.RemoveTree();return;}
             return;
         }
         Rebuild();

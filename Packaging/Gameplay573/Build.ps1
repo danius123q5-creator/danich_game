@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)][string]$BaseZip,
     [Parameter(Mandatory)][string]$Destination,
     [Parameter(Mandatory)][string]$Cecil,
@@ -22,7 +22,7 @@ if (!$Compiler) {
 if (!(Test-Path -LiteralPath $Compiler -PathType Leaf)) { throw 'Roslyn csc.exe is required' }
 $Destination=[IO.Path]::GetFullPath($Destination)
 $toolDir=Join-Path $Destination 'tools'
-$player=Join-Path $Destination 'Engineer Defense 5.7.5'
+$player=Join-Path $Destination 'Engineer Defense 5.7.6'
 $managed=Join-Path $player 'Zombie Engineer_Data/Managed'
 $original=Join-Path $toolDir 'Assembly-CSharp.dll'
 if (!(Test-Path -LiteralPath $original)) {
