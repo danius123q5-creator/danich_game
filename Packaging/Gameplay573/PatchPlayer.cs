@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using Mono.Cecil;
@@ -263,23 +263,18 @@ internal static class PatchPlayer
         End(M("Buildable","RebuildVisual"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_0),
             Instruction.Create(OpCodes.Ldfld,Type("Buildable").Fields.Single(f=>f.Name=="visual")),Call("FieldGameplay","Built"));
 
-        ReplaceBody(M("EngineerUI","Surface"),I(OpCodes.Ldarg_0),I(OpCodes.Ldarg_1),I(OpCodes.Ldarg_2),I(OpCodes.Ldarg_3),Call("FieldPresentation","Surface"));
+        // Keep the consist intact while other targets and removable fittings retain their gameplay.
+        ReplaceBody(M("DeathTrain","DamageTrain"));
+        ReplaceBody(M("DeathTrain","DamageWagon"));
         var mode=M("GameRoot","DrawEngineerModeSelection");
-        // The fifth slot opens the workshop. Use the existing menu transition and keep retired saves retired.
-        At(mode,0x2a0).Operand="Симулятор 3D-принтера";
-        At(mode,0x2a5).Operand="3D Printer Simulator";
-        At(mode,0x302).Operand="Bambu Lab P1S · настройка, флешка и печать 3MF";
-        At(mode,0x31b).Operand="Bambu Lab P1S · setup, flash drive and 3MF printing";
-        foreach(var i in mode.Body.Instructions.Where(i=>(i.Offset>=0x307 && i.Offset<0x31b)||(i.Offset>=0x320 && i.Offset<0x32f))){
-            i.OpCode=OpCodes.Nop;i.Operand=null;
-        }
-        var execute=M("GameRoot","ExecuteModeSelection");
-        At(execute,0x40).OpCode=OpCodes.Nop;
-        At(execute,0x41).Operand=Call("FieldPrinter","Open").Operand;
-        At(execute,0x46).OpCode=OpCodes.Nop;
-        foreach(var method in new[]{M("GameRoot","Update"),M("GameRoot","OnGUI")}) {
-            var entry=method.Body.Instructions[0];
-            Before(method,entry,Call("FieldPrinter","IsOpen"),Instruction.Create(OpCodes.Brfalse,entry),I(OpCodes.Ret));
+        // Remove the fifth card from both arrays and their initializers.
+        foreach(var start in new[]{0x250,0x2b2}) At(mode,start).OpCode=OpCodes.Ldc_I4_4;
+        foreach(var start in new[]{0x29e,0x2fa}) {
+            // Locate the 5th array store by its index, including the distance caption expression.
+            var load=mode.Body.Instructions.First(i=>i.Offset>=start-8 && i.Offset<start+32 && i.OpCode==OpCodes.Ldc_I4_4 && i.Previous.OpCode==OpCodes.Dup);
+            var end=load;
+            while(end.OpCode!=OpCodes.Stelem_Ref) end=end.Next;
+            for(var i=load.Previous;i!=end.Next;i=i.Next) { i.OpCode=OpCodes.Nop; i.Operand=null; }
         }
         foreach(var m in new[]{M("GameRoot","StartTraveler"),M("TravelerMode","get_HasSavedRun"),M("ResumeRouting","get_TravelerLast")})
             ReplaceBody(m,I(OpCodes.Ldc_I4_0));

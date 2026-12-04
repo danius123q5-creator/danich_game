@@ -36,6 +36,12 @@ public sealed class FieldCheck : MonoBehaviour
             var train=DeathTrain.Active;
             var canyon=UnityEngine.Object.FindFirstObjectByType<TrainCanyon>();
             Check(train && canyon,"active railway terrain");
+            var hp=train.TrainHealth;
+            var cars=train.Wagons.ToArray();
+            Check(cars.Length>0,"train has wagons to protect");
+            typeof(DeathTrain).GetMethod("DamageTrain",Flags).Invoke(train,new object[]{1000000f});
+            typeof(DeathTrain).GetMethod("DamageTrainAt",Flags).Invoke(train,new object[]{cars[cars.Length-1].position,1000000f});
+            Check(train.TrainHealth==hp && train.Wagons.Count==cars.Length && cars[cars.Length-1] && cars[cars.Length-1].IsChildOf(train.Consist),"locomotive and tail survive destructive hits");
             var stream=typeof(TrainCanyon).GetMethod("LateUpdate",Flags);
             foreach(int boundary in new[]{5000,20200,33000,48000,55500}) {
                 var delta=Vector3.forward*(boundary-2-train.Consist.position.z);

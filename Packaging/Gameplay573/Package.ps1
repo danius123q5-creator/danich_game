@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory)][string]$Player,[Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Player,[Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Player=(Resolve-Path -LiteralPath $Player).Path
@@ -8,8 +8,8 @@ New-Item -ItemType Directory -Force $Output | Out-Null
 $manifest=Join-Path $Player 'SHA256-MANIFEST.json'
 $paths=@((Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).path)
 $paths+= 'Zombie Engineer_Data/Managed/EngineerDefense.FieldGameplay.dll'
-$paths+= 'GAME-GUIDE-RU.md','PrinterSamples/Spiral.3mf'
-$paths=$paths | Sort-Object -Unique | Where-Object {$_ -notmatch 'EngineerMenuArt/[^/]*traveler'}
+$paths+= 'GAME-GUIDE-RU.md'
+$paths=$paths | Sort-Object -Unique | Where-Object {$_ -notlike 'PrinterSamples/*' -and $_ -notmatch 'EngineerMenuArt/[^/]*traveler'}
 $rows=foreach($rel in $paths) {
     $file=Get-Item -LiteralPath (Join-Path $Player $rel)
     [ordered]@{path=$rel;bytes=$file.Length;sha256=(Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()}

@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Mandatory)][string]$BaseZip,
     [Parameter(Mandatory)][string]$Destination,
     [Parameter(Mandatory)][string]$Cecil,
@@ -68,6 +68,4 @@ if ($LASTEXITCODE) { throw 'Player integration failed' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ReleaseNotes.txt') -Destination $player -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ReleaseNotes.txt') -Destination (Join-Path $player 'README.txt') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../docs/GAME-GUIDE-RU.md') -Destination $player -Force
-New-Item -Type Directory -Force (Join-Path $player 'PrinterSamples') | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Spiral.3mf') -Destination (Join-Path $player 'PrinterSamples') -Force
 Write-Output $player
