@@ -22,7 +22,7 @@ if (!$Compiler) {
 if (!(Test-Path -LiteralPath $Compiler -PathType Leaf)) { throw 'Roslyn csc.exe is required' }
 $Destination=[IO.Path]::GetFullPath($Destination)
 $toolDir=Join-Path $Destination 'tools'
-$player=Join-Path $Destination 'Engineer Defense 5.7.4.1'
+$player=Join-Path $Destination 'Engineer Defense 5.7.5'
 $managed=Join-Path $player 'Zombie Engineer_Data/Managed'
 $original=Join-Path $toolDir 'Assembly-CSharp.dll'
 if (!(Test-Path -LiteralPath $original)) {
@@ -50,7 +50,7 @@ if($digest -ne '8CAA904DC652677007CCF443BE6BE1C9601664FC3B27C86417C1C53169C9958E
 [BitConverter]::GetBytes([int]2).CopyTo($data,$apiOffset+4)
 [BitConverter]::GetBytes([int]18).CopyTo($data,$apiOffset+8)
 [IO.File]::WriteAllBytes($settings,$data)
-$refs=@('mscorlib','System','System.Core','netstandard','UnityEngine','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.IMGUIModule','UnityEngine.PhysicsModule','UnityEngine.TextRenderingModule','UnityEngine.ParticleSystemModule','UnityEngine.InputLegacyModule','UnityEngine.ImageConversionModule','UnityEngine.ScreenCaptureModule') | ForEach-Object { '/reference:'+(Join-Path $managed "$_.dll") }
+$refs=@('mscorlib','System','System.Core','System.Xml','System.Xml.Linq','System.IO.Compression','netstandard','UnityEngine','UnityEngine.CoreModule','UnityEngine.AudioModule','UnityEngine.IMGUIModule','UnityEngine.PhysicsModule','UnityEngine.TextRenderingModule','UnityEngine.ParticleSystemModule','UnityEngine.InputLegacyModule','UnityEngine.ImageConversionModule','UnityEngine.ScreenCaptureModule') | ForEach-Object { '/reference:'+(Join-Path $managed "$_.dll") }
 $extension=Join-Path $managed 'EngineerDefense.FieldGameplay.dll'
 $sources=Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Field*.cs' | Select-Object -Expand FullName
 Copy-Item -LiteralPath $Cecil -Destination (Join-Path $toolDir 'Mono.Cecil.dll') -Force
@@ -68,4 +68,6 @@ if ($LASTEXITCODE) { throw 'Player integration failed' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ReleaseNotes.txt') -Destination $player -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ReleaseNotes.txt') -Destination (Join-Path $player 'README.txt') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../docs/GAME-GUIDE-RU.md') -Destination $player -Force
+New-Item -Type Directory -Force (Join-Path $player 'PrinterSamples') | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Spiral.3mf') -Destination (Join-Path $player 'PrinterSamples') -Force
 Write-Output $player

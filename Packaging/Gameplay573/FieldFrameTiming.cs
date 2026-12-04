@@ -73,7 +73,7 @@ public static class FieldFrameTiming
     public static bool IsIsolatedCheck()
     {
         var args=Environment.GetCommandLineArgs();
-        return (Array.IndexOf(args,"-field572-check")>=0 || Array.IndexOf(args,"-idle-save-check")>=0)
+        return (Array.IndexOf(args,"-field572-check")>=0 || Array.IndexOf(args,"-printer-check")>=0 || Array.IndexOf(args,"-idle-save-check")>=0)
             && PlayerPrefs.IsolatedDirectory()!=null;
     }
 

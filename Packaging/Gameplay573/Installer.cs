@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 static class Installer
 {
-    const string Version="5.7.4.1";
+    const string Version="5.7.5";
     const string Prefix="Engineer Defense "+Version+"/";
     [STAThread]
     static int Main(string[] args)
