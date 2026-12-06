@@ -117,7 +117,7 @@ public static class Achievements
 	internal static readonly ModeAward[] ModeAwards = new ModeAward[]
 	{
 		new ModeAward("base-supply-shortage","шойгу, герасимов! где блин боеприпасы!? у нас нехватка 70%!","Остаться без металла, нефти и бензина либо потерять последний источник добычи."),
-		new ModeAward("base-p1sun-launch","дрон-писюн в бой","Отправить P1SUN на первый перехват птицы."),
+		new ModeAward("base-p1sun-launch","дрон-писюн в бой","Отправить saulik-antidron на первый перехват птицы."),
 		new ModeAward("base-speedrun-2041","спидран 20:41","Включить автоматический бхоп в настройках."),
 		new ModeAward("base-start", "Начало", "Запустить игру."),
 		new ModeAward("base-map", "Здравствуй, солдат", "Войти в режим обороны на любой карте."),

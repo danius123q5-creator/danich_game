@@ -59,12 +59,20 @@ public static class FuelGridCheck
         GameRoot.ToggleAutoBhop(); GameRoot.ToggleAutoBhop();
         Check(when.Length>0 && PlayerPrefs.GetString("ach_base-speedrun-2041_date")==when,"bhop unlocks only once");
         var buildGroups=(int[][])typeof(PlayerController).GetField("BuildCategoryItems",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).GetValue(null);
-        Check(buildGroups[2].Contains(61) && buildGroups[4].Contains(62) && !buildGroups.Any(g=>g.Contains(50)||g.Contains(51)),"normal Q logistics and P1SUN air defense tiles");
+        Check(buildGroups[2].Contains(61) && buildGroups[4].Contains(62) && !buildGroups.Any(g=>g.Contains(50)||g.Contains(51)),"normal Q logistics and saulik-antidron air defense tiles");
 
         Check(GameManager.SupplyShortage(0,0,0,false,false) && !GameManager.SupplyShortage(0,0,1,false,false) &&
             !GameManager.SupplyShortage(1,0,0,true,true) && GameManager.SupplyShortage(1,0,0,true,false),"both shortage conditions and exclusions");
         Check(PlayerController.LimitAtWave(600,2)==600 && PlayerController.LimitAtWave(600,3)==630 && PlayerController.LimitAtWave(600,4)==662,"wave limits");
-        Check(PlayerController.BuildName(59)!="?" && PlayerController.BuildName(62)!="?", "native catalogue IDs");
+        Check(Application.version == GameVersion.Current, "Unity player and menu release version match");
+        bool previousLanguage = Lang.EN;
+        Lang.EN = false;
+        string russianDrone = PlayerController.BuildName(62);
+        Lang.EN = true;
+        string englishDrone = PlayerController.BuildName(62);
+        Lang.EN = previousLanguage;
+        Check(russianDrone.StartsWith("saulik-antidron ") && englishDrone.StartsWith("saulik-antidron "), "saulik-antidron catalogue name in both languages");
+        Check(PlayerController.BuildName(59)!="?" && PlayerController.BuildName(62).Contains("saulik-antidron"), "native catalogue IDs");
         Check(Buildable.Create(50,Vector3.zero,Quaternion.identity,null)==null && Buildable.Create(51,Vector3.zero,Quaternion.identity,null)==null,"legacy railway rejected");
         var player=PlayerController.Me; player.enabled=false; var motor=player.GetComponent<CharacterController>(); if(motor) motor.enabled=false;
         var station=Place(59,100,100); var crude=Place(27,97,100); var well=Place(29,94,100);
@@ -119,7 +127,7 @@ public static class FuelGridCheck
         Bird.SpawnOver(player); var bird=Bird.All.Last();
         bird.transform.position=aa.transform.position+Vector3.up*8;
         yield return new WaitForSeconds(1.5f);
-        Check(!bird && Achievements.HasAward("base-p1sun-launch"),"P1SUN downs a bird and earns first sortie award");
+        Check(!bird && Achievements.HasAward("base-p1sun-launch"),"saulik-antidron downs a bird and earns first sortie award");
         player.Health=20f; player.TakeDamage(20f,true);
         Check(!Achievements.HasAward("base-bird-death-no-aa"),"defense placement blocks paratrooper death award");
         foreach(var defense in Buildable.All.Where(b=>b && buildGroups[4].Contains(b.Type)).ToArray()) defense.gameObject.SetActive(false);

@@ -4440,8 +4440,8 @@ public partial class PlayerController : MonoBehaviour
 	static PlayerController()
 	{
 		FieldGameplay.Catalogue(ref BuildNames, ref BuildNamesEN, ref BuildCosts, ref BuildDescriptions, ref BuildDescriptionsEN, BuildCategoryItems);
-        string[] ru={"НПС · переработка","Бензинохранилище","Бензиновая труба","P1SUN · дрон-перехватчик","Дозатор нефти"};
-        string[] en={"Petrol processor","Petrol tank","Petrol pipe","P1SUN interceptor","Oil dispenser"};
+        string[] ru={"НПС · переработка","Бензинохранилище","Бензиновая труба","saulik-antidron · дрон-перехватчик","Дозатор нефти"};
+        string[] en={"Petrol processor","Petrol tank","Petrol pipe","saulik-antidron interceptor","Oil dispenser"};
         string[] hints={"Нефть → бензин. Подведи нефтяную трубу и питание 7 Вт. Бензиновая сеть объединяет станции, по 12 генераторов на станцию.","Хранит 8000 бензина в подключённом кластере.","Зажми ЛКМ и тяни. СКМ во время протяжки переключает высоту 0/6 м.","Вылетает с площадки, перехватывает птицу-десантника и возвращается.","Подведи нефтяную трубу и подойди к дозатору, чтобы забрать сырую нефть."};
         string[] hintsEn={"Refines piped crude into petrol using 7 W. Each linked processor supports 12 generators.","Stores 8000 petrol on its connected network.","Drag to lay. Middle click while dragging toggles the 6 m raised section.","Launches to intercept an incoming paratrooper bird and returns to its pad.","Connect a crude oil pipe and stand nearby to collect oil."};
         BuildNames=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildNames,ru));
