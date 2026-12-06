@@ -77,12 +77,20 @@ public static class FuelGridCheck
         var player=PlayerController.Me; player.enabled=false; var motor=player.GetComponent<CharacterController>(); if(motor) motor.enabled=false;
         var station=Place(59,100,100); var crude=Place(27,97,100); var well=Place(29,94,100);
         var pipe=Place(61,103,100); var tank=Place(60,103,103);
+        Check(!station.GetComponent<PowerConsumer>() && PowerConsumer.DrawOf(station.Type) == 0,
+            "processor has no electrical load or power warning");
+        float initialFuel = station.PetrolStock + tank.PetrolStock;
+        for (int i = 0; i < 50 && station.PetrolStock + tank.PetrolStock <= initialFuel; i++)
+            yield return new WaitForSeconds(.1f);
+        PowerGrid.Totals(out _, out _, out _, out var initialCapacity, out _, out _);
+        Check(initialCapacity == 0 && station.PetrolStock + tank.PetrolStock > initialFuel,
+            "piped crude becomes petrol before the first generator or pole is built");
         var gen=Place(47,106,100); var pole=Place(48,100,105);
         var doser=Place(28,103,97);
         player.transform.position=doser.transform.position+Vector3.right*2+Vector3.up;
         for(int i=0;i<65;i++) { player.transform.position=doser.transform.position+Vector3.right*2+Vector3.up; yield return new WaitForSeconds(.1f); PowerGrid.Totals(out _,out _,out _,out _,out _,out _); }
-        PowerGrid.Totals(out var load,out _,out _,out var max,out _,out _);
-        Check(max==25 && load>=7 && Petroleum.Running(gen),"25 W generator and 7 W processor");
+        PowerGrid.Totals(out _,out _,out _,out var max,out _,out _);
+        Check(max==25 && Petroleum.Running(gen),"25 W generator runs on refined petrol");
         Check(player.Petrol>0,"crude to station to pipe to player");
         var silo=Place(25,112,100);
         int transfer=Mathf.Min(5,player.Petrol); player.Petrol-=silo.Refill(transfer);

@@ -65,7 +65,6 @@ public class PowerConsumer : MonoBehaviour
 	{
 		switch (type)
 		{
-		case 59: return 7;
 		case 52:
 		case 53:
 			return 0;
@@ -174,7 +173,6 @@ public class PowerConsumer : MonoBehaviour
 	{
 		return type switch
 		{
-			59 => 7,
 			10 => 3, 
 			11 => 2, 
 			21 => 2, 

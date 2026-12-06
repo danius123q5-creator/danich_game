@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using EngineerDefense.CivilUtilities;
 
@@ -19,7 +18,7 @@ public sealed class PetroleumBuilding : Buildable
 public static partial class Petroleum
 {
     public const int Processor = 59, Tank = 60, Pipe = 61, Doser = 28, Generator = 47;
-    public const int Output = 25, Draw = 7, GeneratorSlots = 12;
+    public const int Output = 25, GeneratorSlots = 12;
     private static readonly List<Buildable> nearby = new List<Buildable>();
     private static readonly List<IOilSource> sources = new List<IOilSource>();
     private static readonly HashSet<Buildable> visited = new HashSet<Buildable>();
@@ -36,9 +35,7 @@ public static partial class Petroleum
     private static bool Terminal(int type) { return type == Doser || type == Generator; }
     private static bool ConnectedKind(int type) { return Terminal(type) || type == Pipe || type == Tank || type == Processor; }
 
-    // Called before the electrical graph is rebuilt. Production uses the preceding
-    // power sample, so fuel production never recursively rebuilds the electrical graph.
-    public static void Step(Func<Buildable,bool> powered)
+    public static void Step()
     {
         if (world != GameBootstrap.World) { world = GameBootstrap.World; running.Clear(); nextTick = 0; }
         if (Time.time < nextTick) return;
@@ -75,7 +72,7 @@ public static partial class Petroleum
             }
             foreach (Buildable station in cluster)
             {
-                if (station.Type != Processor || space < .001f || !powered(station)) continue;
+                if (station.Type != Processor || space < .001f) continue;
                 float made = Refine(station, Mathf.Min(space,12f));
                 space -= made;
                 foreach (Buildable tank in tanks)

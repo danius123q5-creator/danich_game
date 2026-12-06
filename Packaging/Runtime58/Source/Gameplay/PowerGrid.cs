@@ -341,7 +341,7 @@ public static class PowerGrid
 			return;
 		}
 		nextBuild = Time.time + 0.5f;
-		Petroleum.Step(station => anyGenerator && IsPowered(station));
+		Petroleum.Step();
 		CableLoss=0; BilledLoss=0;
 		nodes.Clear();
 		comp.Clear();
