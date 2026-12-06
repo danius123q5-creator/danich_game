@@ -4,6 +4,8 @@
 
 [Скачать игру для Windows](https://github.com/danius123q5-creator/danich_game/releases/latest)
 
+[Что нового в версии 5.8](docs/Release-5.8.md)
+
 ## Скриншоты из игры
 
 ![Смотровая вышка и вертолёт на лесной карте](docs/screenshots/forest-defense.jpg)
