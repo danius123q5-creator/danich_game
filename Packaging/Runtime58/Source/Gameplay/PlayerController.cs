@@ -682,12 +682,7 @@ public partial class PlayerController : MonoBehaviour
 		{
 			return 900;
 		}
-		int num = (GameRoot.Hardcore ? Mathf.RoundToInt((float)BuildCosts[i] * 1.5f) : BuildCosts[i]);
-		if (GameRoot.Sandbox || (LanManager.Instance != null && LanManager.Instance.Active) || GameManager.Instance == null)
-		{
-			return num;
-		}
-		return global::WaveBuildPrice.Scale(num, GameManager.Instance.WaveNumber);
+		return GameRoot.Hardcore ? Mathf.RoundToInt((float)BuildCosts[i] * 1.5f) : BuildCosts[i];
 	}
 
 	private static int OilFor(int metalCost)

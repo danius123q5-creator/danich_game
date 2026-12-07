@@ -903,7 +903,8 @@ public sealed class TravelerMode : MonoBehaviour
 					Buildable componentInParent2 = closest.collider.GetComponentInParent<Buildable>();
 					if (componentInParent2 != null)
 					{
-						VoxelWallDamage.Hit(componentInParent2, closest.point, normalized, weapon.Damage);
+						if (UISettings.RealisticDestruction) VoxelWallDamage.Hit(componentInParent2, closest.point, normalized, weapon.Damage);
+						else componentInParent2.TakeDamage(weapon.Damage);
 					}
 					else
 					{

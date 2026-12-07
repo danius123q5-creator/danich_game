@@ -16,6 +16,15 @@ public static class UISettings
 
 	public static bool RealisticDestruction = true;
 
+	public static void SetOldPhysics(bool enabled)
+	{
+		RealisticDestruction = !enabled;
+		if (!enabled) return;
+		FieldGeometry.StopVoxelDamage();
+		foreach (var wall in Object.FindObjectsByType<VoxelWallDamage>(FindObjectsSortMode.None))
+			wall.SuspendVoxelDamage();
+	}
+
 	public const int ElementCount = 6;
 
 	public static readonly Vector2[] Offsets = new Vector2[6];

@@ -144,7 +144,7 @@ public sealed class GpuFragmentPhysics : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		if (!Ready)
+		if (!Ready || !UISettings.RealisticDestruction)
 		{
 			return;
 		}

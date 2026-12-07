@@ -70,7 +70,7 @@ public sealed class EngineerDebris : MonoBehaviour
 
 	private void Update()
 	{
-		if (Time.time >= expires)
+		if (!UISettings.RealisticDestruction || Time.time >= expires)
 		{
 			Retire();
 			Object.Destroy(base.gameObject);

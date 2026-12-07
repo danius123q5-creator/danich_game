@@ -94,6 +94,7 @@ public sealed class FieldTree : MonoBehaviour
 	{
 		if (!falling)
 		{
+			if (!UISettings.RealisticDestruction) { RemoveTree(); return; }
 			falling = true;
 			FieldMapCulling.Damaged(base.transform);
 			Collider[] componentsInChildren = GetComponentsInChildren<Collider>();

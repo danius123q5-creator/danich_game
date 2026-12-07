@@ -82,7 +82,8 @@ public sealed class BuildingVoxelDebris : MonoBehaviour
 		{
 			return 0;
 		}
-		MeshFilter[] componentsInChildren = visual.GetComponentsInChildren<MeshFilter>();
+		MeshFilter[] componentsInChildren = Array.FindAll(visual.GetComponentsInChildren<MeshFilter>(),
+			mesh => mesh.sharedMesh && mesh.TryGetComponent<MeshRenderer>(out var renderer) && renderer.enabled && !mesh.GetComponent<TextMesh>());
 		if (componentsInChildren.Length == 0)
 		{
 			return 0;
@@ -247,6 +248,11 @@ public sealed class BuildingVoxelDebris : MonoBehaviour
 
 	private void LateUpdate()
 	{
+		if (!UISettings.RealisticDestruction && pieces.Count > 0)
+		{
+			pieces.Clear();
+			mesh.Clear();
+		}
 		float num = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
 		if (num <= 0f || pieces.Count == 0)
 		{

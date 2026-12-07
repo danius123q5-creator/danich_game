@@ -18,7 +18,8 @@ public static class FuelGridCheck
     }
     public static IEnumerator Guard(Action<bool> start) {
         var exchange=OnlineProtocol.Argument("-coop-scene-check");
-        var steps=exchange==null ? Run(start) : CoopSceneCheck.Run(start,exchange);
+        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-destruction-check") >= 0
+            ? CheckDestruction(start) : exchange == null ? Run(start) : CoopSceneCheck.Run(start,exchange);
         while(true) {
             bool more;
             try {more=steps.MoveNext();}
@@ -28,6 +29,51 @@ public static class FuelGridCheck
         }
         Debug.Log("FUEL-CHECK COMPLETE"); Application.Quit(0);
     }
+    static IEnumerator CheckDestruction(Action<bool> start) {
+        start(false);
+        yield return null;
+        foreach (bool raised in new[] {false, true}) {
+            foreach (int type in new[] {27, 30, Petroleum.Pipe}) {
+                var position = new Vector3(72, 0, 48);
+                position.y = GameBootstrap.Hill(position.x, position.z);
+                if (raised) position.y += FieldElevatedLogistics.Offset(type);
+                var b = Buildable.Create(type, position, Quaternion.Euler(0, 35, 0), PlayerController.Me).GetComponent<Buildable>();
+                b.LoadState(1, b.MaxHealth, 0);
+                b.RebuildVisual();
+                var support = b.GetComponent<FieldElevatedSupport>();
+                if (support) support.SetVisible(true);
+                Transform model = raised ? support.DestructionVisual : b.transform;
+                Func<bool> hasVoxels = () => model.GetComponentsInChildren<MeshFilter>()
+                    .Any(f => f.sharedMesh && f.sharedMesh.name == "Damaged surface");
+                string label = (raised ? "raised " : "ground ") + type;
+                UISettings.SetOldPhysics(false);
+                Camera.main.transform.SetPositionAndRotation(position + new Vector3(0, 1, -5), Quaternion.identity);
+                Check(NearEffects.Visible(position + Vector3.up), label + " is near the camera");
+                b.TakeDamage(10);
+                Check(hasVoxels(), label + " uses voxel replacement on damage");
+                b.Repair(10);
+                Check(!hasVoxels(), label + " repair restores original");
+                int modern = BuildingVoxelDebris.TotalEmitted;
+                BuildingVoxelDebris.Shatter(model, position);
+                Check(BuildingVoxelDebris.TotalEmitted > modern, label + " modern model emits fragments");
+                b.TakeDamage(10);
+                UISettings.SetOldPhysics(true);
+                Check(!hasVoxels() && b.NeedsRepair, label + " old physics restores model and keeps HP");
+                b.TakeDamage(1);
+                Check(!hasVoxels(), label + " old physics skips voxelization");
+                int before = BuildingVoxelDebris.TotalEmitted;
+                b.TakeDamage(b.Health + 1);
+                Check(b.GetComponentsInChildren<Collider>().All(c => !c.enabled), label + " collision removed");
+                yield return null;
+                Check(!b && BuildingVoxelDebris.TotalEmitted == before, label + " disappears without fragments");
+            }
+        }
+        UISettings.Save();
+        UISettings.RealisticDestruction = true;
+        UISettings.Load();
+        Check(!UISettings.RealisticDestruction, "old physics survives settings reload");
+    }
+
     static IEnumerator Run(Action<bool> start) {
         if(System.IO.File.Exists(SaveSystem.GdfPath(0))) {
             Check(SaveSystem.ApplySlotToPrefs(0),"read existing slot");

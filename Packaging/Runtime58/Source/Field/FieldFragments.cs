@@ -5,8 +5,18 @@ public static class FieldFragments
 {
 	private static readonly Queue<GameObject> active = new Queue<GameObject>();
 
+	internal static void Clear()
+	{
+		while (active.Count > 0)
+		{
+			var fragment = active.Dequeue();
+			if (fragment) Object.Destroy(fragment);
+		}
+	}
+
 	public static void Spawn(string name, Vector3 p, Quaternion rotation, Vector3 size, Color color, Vector3 velocity)
 	{
+		if (!UISettings.RealisticDestruction) return;
 		while (active.Count > 0 && !active.Peek())
 		{
 			active.Dequeue();

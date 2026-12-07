@@ -40,6 +40,7 @@ function Compile([string]$assembly, [string]$source, [string]$peer) {
     if ($LASTEXITCODE) {throw "Compilation failed for $assembly. Response file: $rsp"}
 }
 Compile 'EngineerDefense.Coop' 'Coop' 'Steamworks.NET.dll'
+Compile 'EngineerDefense.FieldGameplay' 'Field' 'Assembly-CSharp.dll'
 Compile 'Assembly-CSharp' 'Gameplay' 'EngineerDefense.FieldGameplay.dll'
 Compile 'EngineerDefense.FieldGameplay' 'Field' 'Assembly-CSharp.dll'
 Compile 'Assembly-CSharp' 'Gameplay' 'EngineerDefense.FieldGameplay.dll'

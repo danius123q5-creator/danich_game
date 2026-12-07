@@ -18,6 +18,7 @@
 		case 20:
 		case 26:
 		case 27:
+		case Petroleum.Pipe:
 		case OilDispenser.BuildType:
 		case 28:
 		case 29:
@@ -63,6 +64,7 @@
 			if ((bool)component)
 			{
 				component.testedView = -1;
+				component.voxelLine = false;
 			}
 		}
 	}

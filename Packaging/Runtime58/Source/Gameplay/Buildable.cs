@@ -983,7 +983,11 @@ public partial class Buildable : MonoBehaviour
 		if (!emittedDestructionVoxels)
 		{
 			emittedDestructionVoxels = true;
-			BuildingVoxelDebris.Shatter((visual != null && visual.gameObject.activeInHierarchy) ? visual : base.transform, base.transform.position);
+			if (!UISettings.RealisticDestruction) return;
+			Transform source = visual != null && visual.gameObject.activeInHierarchy ? visual : transform;
+			var raised = GetComponent<FieldElevatedSupport>();
+			if (raised && raised.DestructionVisual) source = raised.DestructionVisual;
+			BuildingVoxelDebris.Shatter(source, transform.position);
 		}
 	}
 
@@ -1147,6 +1151,8 @@ public partial class Buildable : MonoBehaviour
 		{
 			posledniyUdar = Time.time;
 			Health -= amount;
+			if (Health > 0f && amount > 0f && UISettings.RealisticDestruction && FieldElevatedLogistics.IsLine(Type))
+				FieldGeometry.VoxelizeLine(this);
 			if (Health <= 0f)
 			{
 				OnDeath();

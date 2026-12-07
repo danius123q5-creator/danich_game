@@ -8,6 +8,8 @@ public sealed class FieldBounds : MonoBehaviour
 
 	public MeshFilter[] structure;
 
+	internal bool voxelLine;
+
 	public Matrix4x4 lastTransform;
 
 	public Bounds world;

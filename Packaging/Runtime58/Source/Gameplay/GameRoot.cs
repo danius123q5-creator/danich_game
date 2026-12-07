@@ -4468,19 +4468,19 @@ public class GameRoot : MonoBehaviour
 		}
 		else if (settingsCategory == 2)
 		{
-			bool realisticDestruction = UISettings.RealisticDestruction;
-			bool flag5 = EngineerUI.Toggle(new Rect(num4, y, num3, 34f), realisticDestruction, "  " + Lang.T("Воксельное разрушение: включить", "Enable voxel destruction"), new GUIStyle(GUI.skin.toggle)
+			bool oldPhysics = !UISettings.RealisticDestruction;
+			bool selected = EngineerUI.Toggle(new Rect(num4, y, num3, 34f), oldPhysics, "  " + Lang.T("Старая физика", "Old physics"), new GUIStyle(GUI.skin.toggle)
 			{
 				fontSize = 17,
 				fontStyle = FontStyle.Bold
 			});
-			if (flag5 != realisticDestruction)
+			if (selected != oldPhysics)
 			{
-				UISettings.RealisticDestruction = flag5;
+				UISettings.SetOldPhysics(selected);
 				UISettings.Save();
 			}
 			y += 26f;
-			GUI.Label(new Rect(num4 + 24f, y, num3 - 24f, 20f), Lang.T("Выкл.: постройки исчезают без воксельных обломков", "Off: buildings disappear without voxel fragments"), new GUIStyle(GUI.skin.label)
+			GUI.Label(new Rect(num4 + 24f, y, num3 - 24f, 20f), Lang.T("Уничтоженные объекты сразу исчезают.", "Destroyed objects disappear immediately."), new GUIStyle(GUI.skin.label)
 			{
 				fontSize = 13
 			});
@@ -5794,7 +5794,6 @@ public class GameRoot : MonoBehaviour
 
 	private IEnumerator VerifyWaveBuildPrice(string folder)
 	{
-		EngineerRequire(global::WaveBuildPrice.Scale(25, 1) == 25 && global::WaveBuildPrice.Scale(25, 2) == 27 && global::WaveBuildPrice.Scale(8, 3) == 10 && global::WaveBuildPrice.Scale(0, 120) == 0, "base price, each wave, cheap recipes, free ingredients");
 		StartDefenseWithLoading(continueProgress: false);
 		while (State != GState.Playing)
 		{
@@ -5802,9 +5801,11 @@ public class GameRoot : MonoBehaviour
 		}
 		GameManager instance = GameManager.Instance;
 		PlayerController playerController = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
-		instance.SetWave(5);
+		instance.SetWave(1);
+		Vector2Int startingPrice = PlayerController.BuildPrice(3);
+		instance.SetWave(50);
 		Vector2Int vector2Int = PlayerController.BuildPrice(3);
-		EngineerRequire(vector2Int.x == 30 && vector2Int.y == 9, "defense catalogue scales both currencies");
+		EngineerRequire(vector2Int == startingPrice && vector2Int.x == 25 && vector2Int.y == 8, "defense catalogue keeps both prices fixed");
 		playerController.Metal = 100;
 		playerController.Oil = 50;
 		MethodInfo method = typeof(PlayerController).GetMethod("PlaceOne", BindingFlags.Instance | BindingFlags.NonPublic, null, new Type[4]
@@ -5815,9 +5816,9 @@ public class GameRoot : MonoBehaviour
 			typeof(int)
 		}, null);
 		Vector3 vector = playerController.transform.position + Vector3.right * 15f;
-		EngineerRequire((bool)method.Invoke(playerController, new object[4] { 3, vector, 0f, vector2Int.x }) && playerController.Metal == 70 && playerController.Oil == 41, "actual defense build deducts displayed price");
+		EngineerRequire((bool)method.Invoke(playerController, new object[4] { 3, vector, 0f, vector2Int.x }) && playerController.Metal == 75 && playerController.Oil == 42, "actual defense build deducts displayed price");
 		SaveBuildings();
-		EngineerRequire(PlayerPrefs.GetString("save_builds").Contains("paid=30"), "defense save keeps the payment");
+		EngineerRequire(PlayerPrefs.GetString("save_builds").Contains("paid=25"), "defense save keeps the payment");
 		ExitToMenu();
 		yield return null;
 		yield break;

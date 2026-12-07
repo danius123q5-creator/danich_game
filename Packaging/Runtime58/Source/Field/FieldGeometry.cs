@@ -61,7 +61,7 @@ public static class FieldGeometry
 	private static BreakablePart Damageable(MeshFilter mesh)
 	{
 		Collider collider = Surface(mesh);
-		if (!collider)
+		if (!collider || (!UISettings.RealisticDestruction && mesh.GetComponentInParent<Buildable>()))
 		{
 			return null;
 		}
@@ -72,6 +72,36 @@ public static class FieldGeometry
 		BreakablePart breakablePart = mesh.gameObject.AddComponent<BreakablePart>();
 		breakablePart.Init(mesh, collider);
 		return breakablePart;
+	}
+
+	public static void VoxelizeLine(Buildable owner)
+	{
+		if (!UISettings.RealisticDestruction || !owner || owner.Building || !FieldElevatedLogistics.IsLine(owner.Type)) return;
+		if (!buildings.TryGetValue(owner, out var bounds) || bounds.voxelLine) return;
+		var raised = owner.GetComponent<FieldElevatedSupport>();
+		var meshes = raised && raised.DestructionVisual
+			? raised.DestructionVisual.GetComponentsInChildren<MeshFilter>()
+			: bounds.structure;
+		if (meshes == null) return;
+		bounds.voxelLine = true;
+		foreach (var mesh in meshes)
+		{
+			var part = Damageable(mesh);
+			if (part) part.UseVoxelModel();
+		}
+	}
+
+	public static void StopVoxelDamage()
+	{
+		pending.Clear();
+		FieldFragments.Clear();
+		foreach (var bounds in buildings.Values)
+		{
+			if (!bounds) continue;
+			bounds.voxelLine = false;
+			foreach (var part in bounds.GetComponentsInChildren<BreakablePart>(true))
+				part.RestoreModel();
+		}
 	}
 
 	public static void Unregister(Buildable b)
@@ -152,12 +182,13 @@ public static class FieldGeometry
 			}
 		}
 		fieldBounds.structure = componentsInChildren;
+		fieldBounds.voxelLine = false;
 		fieldBounds.local = local;
 		fieldBounds.owner = b;
 		fieldBounds.testedView = -1;
 		buildings[b] = fieldBounds;
 		visual.localScale = localScale;
-		if (componentsInChildren.Length == 0 || VoxelWallDamage.Supports(b))
+		if (componentsInChildren.Length == 0 || b is Wall || b is WallTurret)
 		{
 			return;
 		}
@@ -297,7 +328,7 @@ public static class FieldGeometry
 		FieldMapCulling.InteractiveProp(prop.gameObject);
 	}
 
-	private static void AddHull(MeshFilter f)
+	internal static void AddHull(MeshFilter f)
 	{
 		Mesh sharedMesh = f.sharedMesh;
 		if (!sharedMesh || sharedMesh.name == "Field canopy" || sharedMesh.name.StartsWith("Field crane visual/") || !f.GetComponent<MeshRenderer>() || (bool)f.GetComponent<TextMesh>() || (bool)Surface(f))

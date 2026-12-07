@@ -56,6 +56,7 @@ public sealed class BreakablePart : MonoBehaviour
 		filter = f;
 		original = f.sharedMesh;
 		intact = col;
+		civilOriginalColliderEnabled = col.enabled;
 		if (FieldCivilRepair.Eligible(GetComponentInParent<Buildable>()))
 		{
 			Renderer component = f.GetComponent<Renderer>();
@@ -63,7 +64,6 @@ public sealed class BreakablePart : MonoBehaviour
 			{
 				civilOriginalMaterials = component.sharedMaterials;
 			}
-			civilOriginalColliderEnabled = col.enabled;
 		}
 	}
 
@@ -73,6 +73,12 @@ public sealed class BreakablePart : MonoBehaviour
 		{
 			return false;
 		}
+		return RestoreModel();
+	}
+
+	internal bool RestoreModel()
+	{
+		if (!filter || !original || !intact) return false;
 		if (filter.sharedMesh == original && !damaged && !collision)
 		{
 			return false;
@@ -113,6 +119,15 @@ public sealed class BreakablePart : MonoBehaviour
 			return cells[Index(x, y, z)];
 		}
 		return false;
+	}
+
+	internal void UseVoxelModel()
+	{
+		if (cells != null || !filter || !filter.sharedMesh || !intact) return;
+		Rasterize();
+		if (remaining == 0) return;
+		intact.enabled = false;
+		Rebuild();
 	}
 
 	private void Rasterize()
@@ -194,7 +209,9 @@ public sealed class BreakablePart : MonoBehaviour
 			return;
 		}
 		bool flag = false;
-		MeshFilter[] structure = componentInParent.structure;
+		var raised = componentInParent.owner.GetComponent<FieldElevatedSupport>();
+		MeshFilter[] structure = raised && raised.DestructionVisual
+			? raised.DestructionVisual.GetComponentsInChildren<MeshFilter>() : componentInParent.structure;
 		foreach (MeshFilter meshFilter in structure)
 		{
 			if (meshFilter == filter)
@@ -218,6 +235,9 @@ public sealed class BreakablePart : MonoBehaviour
 		{
 			return;
 		}
+		var owner = GetComponentInParent<Buildable>();
+		if (owner && !UISettings.RealisticDestruction) return;
+		if (owner && FieldElevatedLogistics.IsLine(owner.Type)) FieldGeometry.VoxelizeLine(owner);
 		FieldTree componentInParent = GetComponentInParent<FieldTree>();
 		if ((bool)componentInParent && componentInParent.Damage(filter, point, radius))
 		{
@@ -243,6 +263,7 @@ public sealed class BreakablePart : MonoBehaviour
 			BuildingVoxelDebris.Burst(bounds.center, 0.5f, color, 3);
 			return;
 		}
+		if (!UISettings.RealisticDestruction) return;
 		if (cells == null)
 		{
 			Rasterize();

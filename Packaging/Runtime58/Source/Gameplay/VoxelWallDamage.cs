@@ -40,7 +40,7 @@ public sealed class VoxelWallDamage : MonoBehaviour
 
 	public static bool Supports(Buildable b)
 	{
-		if (b != null && (UISettings.RealisticDestruction || b.GetComponent<TravelerWall>() != null))
+		if (b != null && UISettings.RealisticDestruction)
 		{
 			if (b.Type != 3 && b.Type != 16 && b.Type != 17 && b.Type != 43)
 			{
@@ -70,12 +70,12 @@ public sealed class VoxelWallDamage : MonoBehaviour
 		{
 			bool voxels=Supports(item);
             bool grenadeWall=playerGrenade && item && (item.Type==3 || item.Type==16 || item.Type==17 || item.Type==43 || item.Type==44);
-            if ((!voxels && !grenadeWall) || !item || item.Building || item.Health <= 0f)
+            if (!item || item.Building || item.Health <= 0f || (UISettings.RealisticDestruction && !voxels && !grenadeWall))
 			{
 				continue;
 			}
 			Collider componentInChildren = item.GetComponentInChildren<Collider>();
-			Vector3 vector = ((componentInChildren != null) ? componentInChildren.ClosestPoint(worldPoint) : item.transform.position);
+			Vector3 vector = ((componentInChildren != null) ? (componentInChildren is MeshCollider mesh && !mesh.convex ? mesh.bounds.ClosestPoint(worldPoint) : componentInChildren.ClosestPoint(worldPoint)) : item.transform.position);
 			if (!((vector - worldPoint).sqrMagnitude > radius * radius))
 			{
 				Vector3 direction = (((vector - worldPoint).sqrMagnitude > 0.001f) ? (vector - worldPoint).normalized : Vector3.up);
@@ -89,7 +89,7 @@ public sealed class VoxelWallDamage : MonoBehaviour
 				float forcedRadius = ((damage >= 100f) ? Mathf.Clamp(radius * 0.38f, 0.75f, 1.8f) : 0f);
 				voxelWallDamage.ApplyHit(vector, direction, damage, forcedRadius);
 				}
-                if (playerGrenade && item.Health <= 0f)
+                if (grenadeWall && item.Health <= 0f)
 				{
 					Achievements.DefenseAward("base-grenade-wall");
 					if(item.Team==0 && !item.IsPuppet && grenadeWall) Achievements.DefenseAward("base-own-wall");
@@ -103,11 +103,21 @@ public sealed class VoxelWallDamage : MonoBehaviour
 		wall = GetComponent<Buildable>();
 	}
 
+	private int[] suspendedCells;
+
+	internal void SuspendVoxelDamage()
+	{
+		if (alive == null) return;
+		suspendedCells = MissingCells();
+		RestoreVisualAndColliders();
+		alive = null;
+	}
+
 	internal int[] MissingCells()
 	{
 		if (alive == null)
 		{
-			return null;
+			return suspendedCells;
 		}
 		List<int> list = new List<int>();
 		for (int i = 0; i < nx; i++)
@@ -128,6 +138,12 @@ public sealed class VoxelWallDamage : MonoBehaviour
 
 	internal void RestoreMissingCells(int[] missing)
 	{
+		if (!UISettings.RealisticDestruction)
+		{
+			suspendedCells = missing;
+			return;
+		}
+		suspendedCells = null;
 		BuildGrid();
 		foreach (int num in missing)
 		{
@@ -141,6 +157,8 @@ public sealed class VoxelWallDamage : MonoBehaviour
 
 	private void Update()
 	{
+		if (!UISettings.RealisticDestruction) return;
+		if (suspendedCells != null) RestoreMissingCells(suspendedCells);
 		if (wall != null && alive != null && wall.Level != level)
 		{
 			BuildGrid();
@@ -157,6 +175,7 @@ public sealed class VoxelWallDamage : MonoBehaviour
 
 	private void ApplyHit(Vector3 worldPoint, Vector3 direction, float damage, float forcedRadius = 0f)
 	{
+		if (suspendedCells != null) RestoreMissingCells(suspendedCells);
 		if (alive == null || level != wall.Level)
 		{
 			BuildGrid();
@@ -306,6 +325,7 @@ public sealed class VoxelWallDamage : MonoBehaviour
 
 	public void OnHealthRestored(float repairedHp)
 	{
+		if (suspendedCells != null && wall.Health >= wall.MaxHealth - 0.01f) suspendedCells = null;
 		if (!(repairedHp <= 0f) && alive != null)
 		{
 			RestoreCells(repairedHp);
@@ -370,6 +390,8 @@ public sealed class VoxelWallDamage : MonoBehaviour
 		disabled.Clear();
 		if (voxelObject != null)
 		{
+			if (filter && filter.sharedMesh) Object.Destroy(filter.sharedMesh);
+			filter = null;
 			voxelObject.SetActive(value: false);
 			Object.Destroy(voxelObject);
 		}

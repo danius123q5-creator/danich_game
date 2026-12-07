@@ -18,6 +18,8 @@ public sealed class FieldElevatedSupport : MonoBehaviour
 	private static Material belt;
 
 	private GameObject structure;
+	public Transform DestructionVisual => structure && body && body.activeInHierarchy ? structure.transform : null;
+	private readonly Dictionary<Collider, bool> hiddenColliders = new Dictionary<Collider, bool>();
 
 	private GameObject body;
 
@@ -308,6 +310,7 @@ public sealed class FieldElevatedSupport : MonoBehaviour
 		RefreshFrameGeometry();
 		if (!preview)
 		{
+			foreach (var mesh in structure.GetComponentsInChildren<MeshFilter>(true)) FieldGeometry.AddHull(mesh);
 			UpdateGround();
 		}
 		RefreshLegacy();
@@ -323,6 +326,9 @@ public sealed class FieldElevatedSupport : MonoBehaviour
 			}
 		}
 		hidden.Clear();
+		foreach (var item in hiddenColliders)
+			if (item.Key) item.Key.enabled = item.Value;
+		hiddenColliders.Clear();
 		legacyHidden = false;
 	}
 
@@ -344,6 +350,15 @@ public sealed class FieldElevatedSupport : MonoBehaviour
 					{
 						hidden[renderer] = renderer.enabled;
 						renderer.enabled = false;
+					}
+				}
+				if (!preview)
+				{
+					foreach (var collider in transform.GetComponentsInChildren<Collider>(true))
+					{
+						if (collider.isTrigger) continue;
+						hiddenColliders[collider] = collider.enabled;
+						collider.enabled = false;
 					}
 				}
 				legacyHidden = true;
