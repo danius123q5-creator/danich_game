@@ -630,7 +630,7 @@ public partial class ZipLine : Buildable
 
 	public static bool IsPowerAnchor(int type)
 	{
-		if (type != 47 && type != 49)
+		if (!PowerGrid.IsGenerator(type) && type != 49)
 		{
 			return IsSuperGun(type);
 		}

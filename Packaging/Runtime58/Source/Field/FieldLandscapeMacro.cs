@@ -30,8 +30,8 @@ public sealed class FieldLandscapeMacro : MonoBehaviour
 		switch (map)
 		{
 		case 0:
-			a = new Color(0.29f, 0.42f, 0.28f);
-			b = new Color(0.58f, 0.55f, 0.36f);
+			a = new Color(0.23f, 0.37f, 0.32f);
+			b = new Color(0.65f, 0.56f, 0.32f);
 			b2 = new Color(0.39f, 0.29f, 0.22f);
 			break;
 		case 1:
@@ -71,7 +71,7 @@ public sealed class FieldLandscapeMacro : MonoBehaviour
 			break;
 		}
 		float t = Mathf.Clamp01(patch * 0.72f + (1f - moisture) * 0.28f);
-		Color a2 = Color.Lerp(a, b, Mathf.SmoothStep(0f, 1f, t));
+		Color a2 = Color.Lerp(a, b, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f,0.88f,t)));
 		float num = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.19f, 0.66f, slope)) * (0.56f + 0.35f * patch);
 		if (map == 4)
 		{

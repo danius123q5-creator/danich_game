@@ -1093,7 +1093,7 @@ public static class FieldForest
 						value = 0.85f;
 						break;
 					}
-					material.SetFloat("_BumpScale", value);
+					material.SetFloat("_BumpScale", value * 0.72f);
 					material.EnableKeyword("_NORMALMAP");
 					MeshFilter component = terrain.GetComponent<MeshFilter>();
 					if ((bool)component && (bool)component.sharedMesh)

@@ -27,7 +27,7 @@ public class UpdateChecker : MonoBehaviour
 
 	private void Start()
 	{
-		if (GameVersion.IsSteamBuild)
+		if (GameVersion.IsSteamBuild || (OnlineProtocol.Argument("-check-loading-art") != null && PlayerPrefs.IsolatedDirectory() != null))
 		{
 			Checked = true;
 		}

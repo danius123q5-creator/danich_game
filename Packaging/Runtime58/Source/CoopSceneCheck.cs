@@ -40,6 +40,29 @@ internal static class CoopSceneCheck
         var b=Buildable.Create(type,point,Quaternion.identity,PlayerController.Me).GetComponent<Buildable>();
         b.LoadState(1,b.MaxHealth,0);b.RebuildVisual();return b;
     }
+    // Optional source photographs for the cooperation loading screen, rendered from the checkpoint test.
+    static void Photograph(string name, Buildable building, Vector3 offset)
+    {
+        string folder=OnlineProtocol.Argument("-coop-art");
+        if(string.IsNullOrEmpty(folder))return;
+        var go=new GameObject("Cooperative construction photo");
+        var cam=go.AddComponent<Camera>();
+        var rt=RenderTexture.GetTemporary(1280,720,24);
+        var previous=RenderTexture.active;
+        Texture2D photo=null;
+        try {
+            cam.CopyFrom(Camera.main);cam.enabled=false;cam.targetTexture=rt;cam.rect=new Rect(0,0,1,1);
+            cam.fieldOfView=49;cam.aspect=16f/9f;
+            Vector3 center=building.transform.position+Vector3.up*1.6f;
+            cam.transform.position=center+offset;cam.transform.LookAt(center);cam.Render();
+            RenderTexture.active=rt;photo=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            photo.ReadPixels(new Rect(0,0,1280,720),0,0);photo.Apply();
+            Directory.CreateDirectory(folder);File.WriteAllBytes(Path.Combine(folder,name+".jpg"),photo.EncodeToJPG(95));
+        } finally {
+            cam.targetTexture=null;RenderTexture.active=previous;RenderTexture.ReleaseTemporary(rt);
+            if(photo)UnityEngine.Object.Destroy(photo);UnityEngine.Object.Destroy(go);
+        }
+    }
     internal static IEnumerator Run(Action<bool> start,string folder)
     {
         bool host=OnlineProtocol.Argument("-coop-check-role")=="host";
@@ -66,7 +89,14 @@ internal static class CoopSceneCheck
         if(host)
         {
             seedCount=Buildable.All.Count;
-            var tank=Place(Petroleum.Tank,new Vector3(118,25,119));tank.PetrolStock=173.5f;tank.Health=321;
+            Vector3 tankSite=new Vector3(118,25,119);
+            if(OnlineProtocol.Argument("-coop-art")!=null) {
+                var existing=Buildable.All.FirstOrDefault(b=>b && b.Type==47);
+                tankSite=(existing ? existing.transform.position : PlayerController.Me.transform.position)+new Vector3(5,0,4);
+                tankSite.y=GameBootstrap.Hill(tankSite.x,tankSite.z);
+            }
+            var tank=Place(Petroleum.Tank,tankSite);tank.PetrolStock=173.5f;tank.Health=321;
+            Photograph("host-tank",tank,new Vector3(-10,6,-14));
             var ore=OreMine.All.First();ore.RestoreState(true,123);
             var extra=Place(3,new Vector3(126,25,119));
             var cable=(ZipLine)Place(48,new Vector3(130,25,119));cable.SetSpan(new Vector3(130,31,119),new Vector3(150,31,119));
@@ -141,7 +171,15 @@ internal static class CoopSceneCheck
                 if(session.IsAuthority)
                 {
                     Require(tank.PetrolStock==211.25f && !Buildable.All.Any(b=>b.NetId==ids[1]) && PlayerController.Me.Petrol==27 && roster.ReadActor(11).petrol==92,"successor keeps last applied creation, deletion and stock");
-                    var b=Place(3,new Vector3(134,25,138));Require(b.NetId>ids[2] && Buildable.All.Count(x=>x.NetId==b.NetId)==1,"successor allocates a fresh building ID");
+                    Vector3 wallSite=new Vector3(134,25,138);
+                    if(OnlineProtocol.Argument("-coop-art")!=null) {
+                        wallSite=tank.transform.position+new Vector3(4,0,4);
+                        wallSite.y=GameBootstrap.Hill(wallSite.x,wallSite.z);
+                        tank.RebuildVisual();
+                    }
+                    var b=Place(3,wallSite);Require(b.NetId>ids[2] && Buildable.All.Count(x=>x.NetId==b.NetId)==1,"successor allocates a fresh building ID");
+                    Photograph("shared-base",b,new Vector3(13,7,17));
+                    Photograph("peer-build",b,new Vector3(8,5,11));
                     var moving=UnityEngine.Object.FindFirstObjectByType<PlayerGrenade>();
                     var before=moving.transform.position;
                     Time.timeScale=1;

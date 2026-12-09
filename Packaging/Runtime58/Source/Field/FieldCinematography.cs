@@ -474,7 +474,11 @@ public sealed class FieldCinematography : MonoBehaviour
 				int num4 = i * 65 + j;
 				array[num4] = new Vector3(Mathf.Cos(f) * Mathf.Cos(num3), Mathf.Sin(num3), Mathf.Sin(f) * Mathf.Cos(num3));
 				array2[num4] = new Vector2(num2, Mathf.Clamp01(num3 / (MathF.PI / 2f)));
-				array4[num4] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.055f, 0.09f, num3)));
+				float sunward = Mathf.Clamp01(0.5f + 0.5f * Mathf.Cos(f));
+				float horizon = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(num3 / 0.8f));
+				Color sky = Color.Lerp(new Color(0.73f, 0.81f, 1f), new Color(1f, 0.69f, 0.53f), horizon * (0.25f + 0.75f * sunward));
+				sky.a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.055f, 0.09f, num3));
+				array4[num4] = sky;
 				if (i != 16 && j != 64)
 				{
 					array3[num++] = num4;

@@ -4,7 +4,7 @@
 
 [Скачать игру для Windows](https://github.com/danius123q5-creator/danich_game/releases/latest)
 
-[Что нового в версии 5.8.2](docs/Release-5.8.2.md)
+[Что нового в версии 5.8.3](docs/Release-5.8.3.md)
 
 ## Скриншоты из игры
 

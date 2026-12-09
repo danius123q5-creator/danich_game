@@ -1,0 +1,22 @@
+{
+  "refinery": "CorrectFilm/F0/captures/F03/frame000156.jpg",
+  "petrolpipe": "CorrectFilm/F0/captures/F04/frame000156.jpg",
+  "tank": "CorrectFilm/F0/captures/F05/frame000156.jpg",
+  "night": "CorrectFilm/F0/captures/F09/frame000168.jpg",
+  "drilling": "CorrectFilm/industry582/Profile/captures/I0/frame000156.jpg",
+  "metalvat": "CorrectFilm/industry582/Profile/captures/I2/frame000156.jpg",
+  "oreflow": "CorrectFilm/industry582/Profile/captures/I3/frame000156.jpg",
+  "desertgrid": "CorrectFilm/livepower/Profile/captures/P11_1/frame000072.jpg",
+  "bridge": "CorrectFilm/B2/captures/13/frame000156.jpg",
+  "car": "CorrectFilm/B2/captures/15/frame000156.jpg",
+  "airdrop": "CorrectFilm/B2/captures/17/frame000096.jpg",
+  "aircraft": "CorrectFilm/B4/captures/25/frame000036.jpg",
+  "perimeter": "CorrectFilm/B3/captures/19/frame000084.jpg",
+  "horde": "CorrectFilm/B3/captures/23/frame000048.jpg",
+  "snowwalker": "CorrectFilm/H0/captures/H28/frame000108.jpg",
+  "wall": "CorrectFilm/N0/captures/N03/frame000048.jpg",
+  "riverbase": "CorrectFilm/R0/captures/00/frame000156.jpg",
+  "woodland": "CorrectFilm/R0/captures/01/frame000096.jpg",
+  "hillside": "CorrectFilm/B5/captures/31/frame000156.jpg",
+  "tower": "CorrectFilm/B5/captures/34/frame000036.jpg"
+}

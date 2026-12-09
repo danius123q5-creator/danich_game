@@ -3,7 +3,10 @@ using UnityEngine;
 
 public static class FieldGameplay
 {
-	public const int BatteryId = 58;
+	public const int WindTurbineId = 64;
+    public const int WindOil = 150;
+
+    public const int BatteryId = 58;
 
 	public const float ImpactRadius = 35f;
 
@@ -11,7 +14,8 @@ public static class FieldGameplay
 
 	public static int PlacementOil(int metal, int type)
 	{
-		if (type != 58)
+		if (type == WindTurbineId) return WindOil;
+        if (type != 58)
 		{
 			if (metal > 0)
 			{

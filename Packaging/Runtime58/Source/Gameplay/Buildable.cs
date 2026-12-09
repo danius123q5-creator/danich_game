@@ -492,7 +492,12 @@ public partial class Buildable : MonoBehaviour
 		case 59: case 60: AddBox(new Vector3(0,1,0),new Vector3(4,2,4)); break;
 		case 61: AddBox(new Vector3(0,.5f,0),new Vector3(.55f,1,3)); break;
 		case 62: AddBox(new Vector3(0,.25f,0),new Vector3(2,.5f,2)); break;
-		case 47:
+		case FieldGameplay.WindTurbineId:
+            AddBox(new Vector3(0, .35f, 0), new Vector3(5, .7f, 5));
+            AddBox(Vector3.up * (WindTurbine.HubHeight / 2), new Vector3(1.6f, WindTurbine.HubHeight, 1.6f));
+            AddBox(Vector3.up * WindTurbine.HubHeight, new Vector3(2.5f, 2.4f, 5));
+            break;
+        case 47:
 			AddBox(new Vector3(0f, 0.75f, 0f), new Vector3(2.5f, 1.5f, 1.8f));
 			break;
 		case 48:
@@ -639,7 +644,8 @@ public partial class Buildable : MonoBehaviour
 			return typeof(OreHub);
 		case 46:
 			return typeof(ZipLine);
-		case 47:
+		case FieldGameplay.WindTurbineId: return typeof(WindTurbine);
+        case 47:
 			return typeof(PowerGenerator);
 		case 48:
 			return typeof(ZipLine);
@@ -771,13 +777,13 @@ public partial class Buildable : MonoBehaviour
 				label.text = (flag4 ? Lang.T($"НЕФТЬ {num4}%", $"OIL {num4}%") : $"FUNDING {num4}%");
 				label.color = (flag4 ? new Color(1f, 0.8f, 0.3f) : new Color(0.4f, 0.8f, 1f));
 			}
-			else if (Type == 47 || Type == 48 || Type == 49)
+			else if (PowerGrid.IsNode(Type))
 			{
 				label.characterSize = 0.055f;
 				if (PowerGrid.StatsAt4(base.transform.position, out var have, out var now, out var idle, out var active))
 				{
 					bool flag5 = now > have;
-					int now2 = ((Type == 47) ? now : PowerGrid.NodeLoad(this));
+					int now2 = (PowerGrid.IsGenerator(Type) ? now : PowerGrid.NodeLoad(this));
 					label.text = PowerText(now2, idle, active, have) + (flag5 ? Lang.T("\nПЕРЕГРУЗ", "\nOVERLOAD") : string.Empty);
 					label.color = ((flag5 || active > have) ? new Color(1f, 0.3f, 0.22f) : new Color(0.45f, 0.85f, 1f));
 					PowerHintOnce();

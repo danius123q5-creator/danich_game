@@ -140,11 +140,7 @@ public class PowerLinks : MonoBehaviour
 
 	private static bool IsNode(int t)
 	{
-		if (t != 47 && t != 48)
-		{
-			return t == 49;
-		}
-		return true;
+		return PowerGrid.IsNode(t);
 	}
 
 	private static Vector3 Anchor(Buildable b)
@@ -542,7 +538,7 @@ public class PowerLinks : MonoBehaviour
 		{
 			return;
 		}
-		bool flag = cursorType == 47 || cursorType == 48 || cursorType == 49;
+		bool flag = PowerGrid.IsNode(cursorType);
 		bool flag2 = PowerConsumer.DrawOf(cursorType) > 0;
 		if (!flag && !flag2)
 		{

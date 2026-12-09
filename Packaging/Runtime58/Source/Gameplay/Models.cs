@@ -52,6 +52,7 @@ public static class Models
 		gameObject.transform.localPosition = pos;
 		gameObject.transform.localEulerAngles = euler;
 		gameObject.transform.localScale = scale;
+		if (c.a >= 1f) PaintedSurface.Apply(gameObject);
 		GameBootstrap.SetColor(gameObject, c);
 		return gameObject;
 	}
@@ -68,11 +69,35 @@ public static class Models
 		}
 	}
 
-	public static GameObject BuildVisual(int type, int level)
+	private static GameObject BuildWindTurbine()
+    {
+        var root = new GameObject("Wind turbine");
+        float hub = WindTurbine.HubHeight, radius = WindTurbine.BladeRadius;
+        Color steel = new Color(.82f, .86f, .87f), dark = new Color(.33f, .38f, .42f);
+        Prim(PrimitiveType.Cylinder, root.transform, Vector3.up * .35f, new Vector3(5f, .35f, 5f), dark);
+        Prim(PrimitiveType.Cylinder, root.transform, Vector3.up * hub / 2f, new Vector3(1.6f, hub / 2f, 1.6f), steel);
+        Prim(PrimitiveType.Cube, root.transform, Vector3.up * hub, new Vector3(2.5f, 2.4f, 5f), steel);
+        var rotor = new GameObject("Rotor").transform;
+        rotor.SetParent(root.transform, false);
+        rotor.localPosition = new Vector3(0, hub, 2.8f);
+        Prim(PrimitiveType.Sphere, rotor, Vector3.zero, new Vector3(2.4f, 2.4f, 2f), dark);
+        for (int i = 0; i < 3; i++)
+        {
+            var blade = new GameObject("Blade").transform;
+            blade.SetParent(rotor, false);
+            blade.localRotation = Quaternion.Euler(0, 0, i * 120f);
+            Prim(PrimitiveType.Sphere, blade, Vector3.up * (radius * .5f),
+                new Vector3(1.55f, radius, .38f), steel);
+        }
+        return root;
+    }
+
+    public static GameObject BuildVisual(int type, int level)
 	{
 		return type switch
 		{
-			OilDispenser.BuildType => BuildOilDispenser(level),
+			FieldGameplay.WindTurbineId => BuildWindTurbine(),
+            OilDispenser.BuildType => BuildOilDispenser(level),
             59 or 60 or 61 or 28 => Petroleum.Model(type),
 			62 => BuildFpvPad(level),
 			58 => FieldGameplay.BatteryModel(level), 

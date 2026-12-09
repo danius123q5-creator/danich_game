@@ -54,4 +54,13 @@ if ($LASTEXITCODE) { throw 'Coop tests failed' }
 Copy-Item -LiteralPath (Join-Path $work 'EngineerDefense.Coop.dll') -Destination $managed -Force
 Copy-Item -LiteralPath (Join-Path $work 'Assembly-CSharp.dll'),(Join-Path $work 'EngineerDefense.FieldGameplay.dll') -Destination $managed -Force
 
+$art = New-Item -ItemType Directory -Force (Join-Path (Split-Path $managed) 'StreamingAssets/LoadingArt')
+$rendering = New-Item -ItemType Directory -Force (Join-Path (Split-Path $managed) 'StreamingAssets/Rendering')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Rendering/postergrade.assets') -Destination $rendering.FullName -Force
+$extraArt = Get-Content (Join-Path $PSScriptRoot 'LoadingArt/carousel-sources.json') -Raw | ConvertFrom-Json
+$themes = @('oil','power','defense','line','vehicle','zombies','coop','sandbox') + @($extraArt.PSObject.Properties.Name)
+foreach ($theme in $themes) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "LoadingArt/Paintings/$theme.bc3") -Destination $art.FullName -Force
+}
+
 

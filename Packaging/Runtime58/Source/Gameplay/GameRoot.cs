@@ -17,7 +17,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.Rendering;
 
-public class GameRoot : MonoBehaviour
+public partial class GameRoot : MonoBehaviour
 {
 	[Serializable]
 	private sealed class DefenseFrameStats
@@ -318,6 +318,7 @@ public class GameRoot : MonoBehaviour
 	}
 
 	private bool loadingWorld;
+	private GouacheLoading loadingArt;
 
 	public float loadProgress;
 
@@ -687,70 +688,51 @@ public class GameRoot : MonoBehaviour
 
 	private void StartGame(bool continueProgress)
 	{
-		if (!loadingWorld)
-		{
-			IEnumerator enumerator = LoadOrdinaryWorld(continueProgress);
-			while (enumerator.MoveNext())
-			{
-			}
-		}
+		// Network checkpoints and command-line fixtures consume the world synchronously.
+		if (loadingWorld) return;
+		loadingArt?.Begin();
+		try {
+			IEnumerator work = LoadOrdinaryWorld(continueProgress);
+			while (work.MoveNext()) { }
+		} finally { loadingArt?.Finish(); }
 	}
 
 	private void StartDefenseWithLoading(bool continueProgress)
 	{
 		if (!loadingWorld)
-		{
-			loadingWorld = true;
-			loadingPaints = 0;
-			StartCoroutine(FieldLoad.Wrap(LoadOrdinaryWorld(continueProgress)));
+			StartCoroutine(ShowWorldLoad(FieldLoad.Wrap(LoadOrdinaryWorld(continueProgress))));
+	}
+
+	private IEnumerator ShowWorldLoad(IEnumerator world)
+	{
+		loadingWorld = true;
+		loadingPaints = 0;
+		loadingArt?.Begin();
+		try {
+			yield return null;
+			while (world.MoveNext()) yield return world.Current;
+            if (loadingArt) {
+                loadingArt.Finish();
+                float resumeScale = Time.timeScale;
+                Time.timeScale = 0f;
+                try { while (loadingArt.Visible) yield return null; }
+                finally { Time.timeScale = resumeScale; }
+            }
+        } finally {
+			(world as IDisposable)?.Dispose();
+			loadingWorld = false;
+			loadingArt?.Finish();
 		}
+	}
+
+	private void ShowModeLoad(Action start)
+	{
+		if (!loadingWorld) StartCoroutine(ShowWorldLoad(StartMode()));
+		IEnumerator StartMode() { start(); yield break; }
 	}
 
 	private void DrawDefenseLoading()
 	{
-		int depth = GUI.depth;
-		GUI.depth = -10000;
-		if (engineerArt == null && menuBg != null)
-		{
-			engineerArt = base.gameObject.AddComponent<EngineerMenuArt>();
-			engineerArt.source = menuCam;
-		}
-		if (engineerArt != null)
-		{
-			engineerArt.Draw(new Rect(0f, 0f, UI.W, UI.H));
-		}
-		if (engineerPanel == null)
-		{
-			engineerPanel = EngineerUI.Diagonal(0.375f, 0.245f, new Color(0.9f, 0.88f, 0.82f), fillLeft: true);
-		}
-		GUI.color = Color.white;
-		GUI.DrawTexture(new Rect(0f, 0f, UI.W, UI.H), engineerPanel);
-		GUIStyle gUIStyle = new GUIStyle(GUI.skin.label)
-		{
-			fontSize = 32,
-			fontStyle = FontStyle.Bold,
-			wordWrap = true
-		};
-		gUIStyle.normal.textColor = new Color(0.08f, 0.1f, 0.12f);
-		GUI.Label(new Rect(UI.W * 0.025f, UI.H * 0.08f, UI.W * 0.22f, 160f), "ENGINEER\nDEFENSE", gUIStyle);
-		GUIStyle gUIStyle2 = new GUIStyle(gUIStyle)
-		{
-			fontSize = 20
-		};
-		GUI.Label(new Rect(UI.W * 0.025f, UI.H * 0.43f, UI.W * 0.21f, 110f), "ПОДГОТОВКА ОБОРОНЫ\n" + loadStage, gUIStyle2);
-		Rect position = new Rect(UI.W * 0.025f, UI.H * 0.62f, UI.W * 0.21f, 16f);
-		GUI.color = new Color(0.1f, 0.12f, 0.13f);
-		GUI.DrawTexture(position, Texture2D.whiteTexture);
-		GUI.color = EngineerUI.Amber;
-		GUI.DrawTexture(new Rect(position.x + 2f, position.y + 2f, (position.width - 4f) * loadProgress, 12f), Texture2D.whiteTexture);
-		float num = Mathf.PingPong(Time.realtimeSinceStartup * 0.28f, 1f);
-		GUI.color = new Color(1f, 0.86f, 0.52f, 0.6f);
-		GUI.DrawTexture(new Rect(position.x + 2f + num * (position.width - 18f), position.y + 2f, 14f, 12f), Texture2D.whiteTexture);
-		GUI.color = Color.white;
-		GUI.Label(new Rect(position.x, position.y + 28f, position.width, 70f), "Готовим мир и проверяем сохранение.\nСкоро начнётся оборона.", new GUIStyle(gUIStyle2)
-		{
-			fontSize = 15
-		});
 		if (Event.current.type == EventType.Repaint)
 		{
 			loadingPaints++;
@@ -760,7 +742,6 @@ public class GameRoot : MonoBehaviour
 				ScreenCapture.CaptureScreenshot(Path.Combine(text, (loadingPaints == 2) ? "01-loading-screen.png" : "01b-loading-animation.png"));
 			}
 		}
-		GUI.depth = depth;
 	}
 
 	
@@ -2038,7 +2019,7 @@ public class GameRoot : MonoBehaviour
 			inDifficulty = true;
 			return;
 		case 4:
-			CivilUtilitySandbox.Start();
+			ShowModeLoad(() => CivilUtilitySandbox.Start());
 			return;
 		case 5:
 			StartTraveler();
@@ -3123,9 +3104,12 @@ public class GameRoot : MonoBehaviour
 
 	private void Start()
 	{
+		if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+			loadingArt = gameObject.AddComponent<GouacheLoading>();
 		Achievements.RecordStartup();
 		splashStart = Time.unscaledTime;
 		EnterMenu();
+		if (StartLoadingArtReview()) return;
 		if (!StartAchievementValidation() && !StartDefenseValidation() && !StartExitSmoke() && !StartGraphicsCompare() && !StartUIValidation() && !StartMusicValidation() && !StartSoloSmoke() && !StartSteamCapture() && !StartCrowdBenchmark() && !StartEngineerValidation() && !StartValidation52() && !StartEditorArguments() && !StartToolgunPreviewArguments() && !StartMapPreviewArguments())
 		{
 			StartModesArguments();
@@ -3152,6 +3136,7 @@ public class GameRoot : MonoBehaviour
 
 	private void Update()
 	{
+		if (loadingWorld) return;
 		if (FieldDefeat.Active())
 		{
 			FieldDefeat.Freeze();
@@ -3343,7 +3328,6 @@ public class GameRoot : MonoBehaviour
 		loadProgress = 1f;
 		loadStage = "Оборона готова";
 		yield return null;
-		loadingWorld = false;
 		if (!continueProgress && CurrentMode == Mode.Offline && OnlineProtocol.Argument("-skipintro") == null)
 		{
 			IntroCinematic.Begin();
@@ -3359,7 +3343,7 @@ public class GameRoot : MonoBehaviour
 
 	private void StartTutorial()
 	{
-		Guide.Open();
+		ShowModeLoad(() => Guide.Open());
 	}
 
 	private void StartZvZ(int kind)
@@ -3428,6 +3412,11 @@ public class GameRoot : MonoBehaviour
 	}
 
 	public void RestartRun()
+	{
+		ShowModeLoad(RebuildRun);
+	}
+
+	private void RebuildRun()
 	{
 		IsTutorial = false;
 		GameBootstrap.DestroyWorld();
@@ -3799,6 +3788,12 @@ public class GameRoot : MonoBehaviour
 
 	private void OnGUI()
 	{
+		if (loadingWorld || (loadingArt && loadingArt.Visible))
+		{
+			if (loadingArt) loadingArt.Draw();
+			if (loadingWorld) DrawDefenseLoading();
+			return;
+		}
 		if (CivilUtilitySandbox.TryDraw() || Guide.TryDraw())
 		{
 			return;
@@ -3817,11 +3812,6 @@ public class GameRoot : MonoBehaviour
 		if (UpdatePanelOpen)
 		{
 			DrawDefenseUpdate();
-			return;
-		}
-		if (loadingWorld)
-		{
-			DrawDefenseLoading();
 			return;
 		}
 		if (splashActive)
@@ -4603,7 +4593,7 @@ public class GameRoot : MonoBehaviour
 				CurrentMode = Mode.Offline;
 				Sandbox = true;
 				Hardcore = false;
-				StartGame(continueProgress: false);
+				StartDefenseWithLoading(continueProgress: false);
 			}, delegate
 			{
 				EnterMenu();
@@ -4836,7 +4826,7 @@ public class GameRoot : MonoBehaviour
 		if (EngineerUI.LayoutButton(Lang.T("Играть против ИИ — Арена", "Play against AI — Arena"), gUIStyle2))
 		{
 			CurrentMode = Mode.Offline;
-			StartZvZ(0);
+			ShowModeLoad(() => StartZvZ(0));
 		}
 		GUILayout.EndScrollView();
 		GUILayout.Space(8f);

@@ -678,6 +678,7 @@ public partial class PlayerController : MonoBehaviour
 
 	private static int BCost(int i)
 	{
+        if (i == FieldGameplay.WindTurbineId) return WindTurbine.MetalCost;
 		if (i == 58)
 		{
 			return 900;
@@ -696,6 +697,7 @@ public partial class PlayerController : MonoBehaviour
 
 	private static int BOil(int i)
 	{
+        if (i == FieldGameplay.WindTurbineId) return FieldGameplay.WindOil;
 		if (i == 58)
 		{
 			return 210;
@@ -2473,7 +2475,7 @@ public partial class PlayerController : MonoBehaviour
 		foreach (Buildable item2 in list)
 		{
 			num2 += item2.BuildCost;
-			num3 += OilFor(item2.BuildCost);
+			num3 += FieldGameplay.PlacementOil(item2.BuildCost, item2.Type);
 			if (NetClient)
 			{
 				LanManager.Instance.SendBuildAction(item2.NetId, 4, 0);
@@ -4435,16 +4437,16 @@ public partial class PlayerController : MonoBehaviour
 	static PlayerController()
 	{
 		FieldGameplay.Catalogue(ref BuildNames, ref BuildNamesEN, ref BuildCosts, ref BuildDescriptions, ref BuildDescriptionsEN, BuildCategoryItems);
-        string[] ru={"НПС · переработка","Бензинохранилище","Бензиновая труба","saulik-antidron · дрон-перехватчик","Дозатор нефти"};
-        string[] en={"Petrol processor","Petrol tank","Petrol pipe","saulik-antidron interceptor","Oil dispenser"};
-        string[] hints={"Подведи нефть по трубе. Станция перерабатывает её в бензин без электричества. Бензиновая сеть объединяет станции, по 12 генераторов на станцию.","Хранит 8000 бензина в подключённом кластере.","Зажми ЛКМ и тяни. СКМ во время протяжки переключает высоту 0/6 м.","Вылетает с площадки, перехватывает птицу-десантника и возвращается.","Подведи нефтяную трубу и подойди к дозатору, чтобы забрать сырую нефть."};
-        string[] hintsEn={"Refines piped crude into petrol without electricity. Each linked processor supports 12 generators.","Stores 8000 petrol on its connected network.","Drag to lay. Middle click while dragging toggles the 6 m raised section.","Launches to intercept an incoming paratrooper bird and returns to its pad.","Connect a crude oil pipe and stand nearby to collect oil."};
+        string[] ru={"НПС · переработка","Бензинохранилище","Бензиновая труба","saulik-antidron · дрон-перехватчик","Дозатор нефти","Ветряк"};
+        string[] en={"Petrol processor","Petrol tank","Petrol pipe","saulik-antidron interceptor","Oil dispenser","Wind turbine"};
+        string[] hints={"Подведи нефть по трубе. Станция перерабатывает её в бензин без электричества. Бензиновая сеть объединяет станции, по 12 генераторов на станцию.","Хранит 8000 бензина в подключённом кластере.","Зажми ЛКМ и тяни. СКМ во время протяжки переключает высоту 0/6 м.","Вылетает с площадки, перехватывает птицу-десантника и возвращается.","Подведи нефтяную трубу и подойди к дозатору, чтобы забрать сырую нефть.","Высота 60 м. Вырабатывает 30 Вт без топлива. Для передачи энергии поставь рядом опору ЛЭП."};
+        string[] hintsEn={"Refines piped crude into petrol without electricity. Each linked processor supports 12 generators.","Stores 8000 petrol on its connected network.","Drag to lay. Middle click while dragging toggles the 6 m raised section.","Launches to intercept an incoming paratrooper bird and returns to its pad.","Connect a crude oil pipe and stand nearby to collect oil.","60 m tall. Generates 30 W without fuel. Place a power pole nearby."};
         BuildNames=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildNames,ru));
         BuildNamesEN=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildNamesEN,en));
         BuildDescriptions=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildDescriptions,hints));
         BuildDescriptionsEN=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildDescriptionsEN,hintsEn));
-        BuildCosts=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildCosts,new[]{280,180,15,180,BuildCosts[28]}));
-        BuildCategoryItems[2]=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildCategoryItems[2],new[]{59,60,61,OilDispenser.BuildType}));
+        BuildCosts=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildCosts,new[]{280,180,15,180,BuildCosts[28],WindTurbine.MetalCost}));
+        BuildCategoryItems[2]=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildCategoryItems[2],new[]{59,60,61,OilDispenser.BuildType,FieldGameplay.WindTurbineId}));
         BuildCategoryItems[4]=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildCategoryItems[4],new[]{62}));
         BuildNames[28]="Дозатор бензина"; BuildNamesEN[28]="Petrol dispenser";
         BuildDescriptions[28]="Подключи бензиновую трубу. Дозатор выдаёт бензин игроку рядом.";

@@ -104,12 +104,15 @@ public static class PowerGrid
 		PowerConsumer.PowerSource = (Buildable b) => IsPowered(b);
 	}
 
-	private static float FeedRadius(int type)
+	public static bool IsGenerator(int type) => type == GenType || type == FieldGameplay.WindTurbineId;
+    public static bool IsNode(int type) => IsGenerator(type) || type == PoleType || type == HubType;
+
+    private static float FeedRadius(int type)
 	{
 		return type switch
 		{
 			49 => 32f, 
-			47 => 0f, 
+			47 or FieldGameplay.WindTurbineId => 0f, 
 			_ => 16f, 
 		};
 	}
@@ -286,7 +289,7 @@ public static class PowerGrid
 
 	public static float LinkRadiusOf(int type)
 	{
-		if (type != 47 && type != 48 && type != 49)
+		if (!IsNode(type))
 		{
 			return 0f;
 		}
@@ -295,7 +298,7 @@ public static class PowerGrid
 
 	public static float RadiusOf(int type)
 	{
-		if (type != 47 && type != 48 && type != 49)
+		if (!IsNode(type))
 		{
 			return 0f;
 		}
@@ -355,11 +358,11 @@ public static class PowerGrid
 		anyDark = false;
 		foreach (Buildable item in Buildable.All)
 		{
-			if (!(item == null) && !item.Building && (item.Type == 47 || item.Type == 48 || item.Type == 49))
+			if (!(item == null) && !item.Building && IsNode(item.Type))
 			{
 				nodes.Add(item);
 				comp.Add(-1);
-				if (item.Type == 47)
+				if (IsGenerator(item.Type))
 				{
 					anyGenerator = true;
 				}
@@ -419,9 +422,12 @@ public static class PowerGrid
 		}
 		for (int n = 0; n < nodes.Count; n++)
 		{
-			if (nodes[n] != null && nodes[n].Type == 47 && comp[n] >= 0)
+			if (nodes[n] != null && IsGenerator(nodes[n].Type) && comp[n] >= 0)
 			{
-				if(Petroleum.Running(nodes[n])) capacity[comp[n]] += GenOutput;
+				if (nodes[n].Type == FieldGameplay.WindTurbineId)
+                    capacity[comp[n]] += WindTurbine.OutputWatts;
+                else if (Petroleum.Running(nodes[n]))
+                    capacity[comp[n]] += GenOutput;
 			}
 		}
         float[] meters = new float[num3];

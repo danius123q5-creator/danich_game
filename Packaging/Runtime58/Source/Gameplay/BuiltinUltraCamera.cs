@@ -59,6 +59,7 @@ public sealed class BuiltinUltraCamera : MonoBehaviour
 		if (GraphicsSettings.currentRenderPipeline == null && camera.GetComponent<BuiltinUltraCamera>() == null)
 		{
 			camera.gameObject.AddComponent<BuiltinUltraCamera>();
+			camera.gameObject.AddComponent<PosterCameraPass>();
 		}
 	}
 

@@ -202,8 +202,10 @@ public partial class DayNight : MonoBehaviour
 		}
 		sun.transform.rotation = rotation;
 		sun.color = FieldCinematography.Sun(color);
+		float daylight = Thermal ? 0f : Mathf.SmoothStep(0f, 1f, 1f - n);
+		sun.color *= Color.Lerp(Color.white, new Color(1.075f, 0.975f, 0.835f), daylight);
 		sun.intensity = FieldCinematography.SunIntensity(original);
-		RenderSettings.ambientLight = ambientLight;
+		RenderSettings.ambientLight = ambientLight * Color.Lerp(Color.white, new Color(0.83f, 0.91f, 1.13f), daylight);
 		if (flag && RenderSettings.ambientMode == AmbientMode.Trilight)
 		{
 			RenderSettings.ambientEquatorColor = FieldCinematography.Shadows(Color.Lerp(dayAmbientEquator, b, n));
