@@ -810,7 +810,7 @@ public static partial class GameBootstrap
 				}
 			}
 		}
-		FieldGeometry.SceneryTransform(transform);
+		foreach(Transform wreck in transform) FieldGeometry.SceneryTransform(wreck);
 		FieldMapCulling.Children(transform);
 	}
 

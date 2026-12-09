@@ -58,9 +58,9 @@ $art = New-Item -ItemType Directory -Force (Join-Path (Split-Path $managed) 'Str
 $rendering = New-Item -ItemType Directory -Force (Join-Path (Split-Path $managed) 'StreamingAssets/Rendering')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Rendering/postergrade.assets') -Destination $rendering.FullName -Force
 $extraArt = Get-Content (Join-Path $PSScriptRoot 'LoadingArt/carousel-sources.json') -Raw | ConvertFrom-Json
-$themes = @('oil','power','defense','line','vehicle','zombies','coop','sandbox') + @($extraArt.PSObject.Properties.Name)
+$themes = @('oil','power','defense','line','vehicle','zombies','coop','sandbox') + @($extraArt.PSObject.Properties.Name) + @('windfarm','refineryworks','fortwall','sentryline','oilchain')
 foreach ($theme in $themes) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "LoadingArt/Paintings/$theme.bc3") -Destination $art.FullName -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "LoadingArt/Layers/$theme.layers") -Destination $art.FullName -Force
 }
 
 

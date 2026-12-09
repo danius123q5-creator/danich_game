@@ -75,8 +75,10 @@ public static class Models
         float hub = WindTurbine.HubHeight, radius = WindTurbine.BladeRadius;
         Color steel = new Color(.82f, .86f, .87f), dark = new Color(.33f, .38f, .42f);
         Prim(PrimitiveType.Cylinder, root.transform, Vector3.up * .35f, new Vector3(5f, .35f, 5f), dark);
-        Prim(PrimitiveType.Cylinder, root.transform, Vector3.up * hub / 2f, new Vector3(1.6f, hub / 2f, 1.6f), steel);
-        Prim(PrimitiveType.Cube, root.transform, Vector3.up * hub, new Vector3(2.5f, 2.4f, 5f), steel);
+        const float plinthTop = .7f;
+        Prim(PrimitiveType.Cylinder, root.transform, Vector3.up * ((hub + plinthTop) / 2f),
+            new Vector3(1.6f, (hub - plinthTop) / 2f, 1.6f), steel).name = "Mast";
+        Prim(PrimitiveType.Cube, root.transform, Vector3.up * hub, new Vector3(2.5f, 2.4f, 5f), steel).name = "Nacelle";
         var rotor = new GameObject("Rotor").transform;
         rotor.SetParent(root.transform, false);
         rotor.localPosition = new Vector3(0, hub, 2.8f);

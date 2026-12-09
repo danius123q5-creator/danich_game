@@ -45,7 +45,7 @@
 
 	public static void Finish(Buildable b)
 	{
-		if (!Eligible(b) || b.IsPuppet || b.Health <= 0f || b.Health < b.MaxHealth - 0.01f || b.Building)
+		if (!b || b.IsPuppet || b.Health <= 0f || b.Health < b.MaxHealth - 0.01f || b.Building)
 		{
 			return;
 		}
@@ -53,7 +53,7 @@
 		BreakablePart[] componentsInChildren = b.GetComponentsInChildren<BreakablePart>(includeInactive: true);
 		foreach (BreakablePart breakablePart in componentsInChildren)
 		{
-			if ((bool)breakablePart && breakablePart.RestoreCivilModel(b))
+			if (breakablePart && breakablePart.GetComponentInParent<Buildable>()==b && breakablePart.RestoreModel())
 			{
 				flag = true;
 			}

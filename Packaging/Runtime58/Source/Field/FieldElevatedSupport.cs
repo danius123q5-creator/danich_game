@@ -310,7 +310,9 @@ public sealed class FieldElevatedSupport : MonoBehaviour
 		RefreshFrameGeometry();
 		if (!preview)
 		{
-			foreach (var mesh in structure.GetComponentsInChildren<MeshFilter>(true)) FieldGeometry.AddHull(mesh);
+			var meshes=structure.GetComponentsInChildren<MeshFilter>(true);
+			foreach (var mesh in meshes) FieldGeometry.AddHull(mesh);
+			StructuralSupport.Register(structure,meshes);
 			UpdateGround();
 		}
 		RefreshLegacy();

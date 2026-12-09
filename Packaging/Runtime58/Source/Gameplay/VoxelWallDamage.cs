@@ -207,6 +207,7 @@ public sealed class VoxelWallDamage : MonoBehaviour
 		{
 			Color color = ((wall.GetComponent<TravelerWall>() != null) ? new Color(0.41f, 0.29f, 0.18f) : new Color(0.48f, 0.46f, 0.43f));
 			EngineerDebris.Emit(worldPoint, direction.normalized * 3f, color, Mathf.Clamp(num2 / 12, 2, 8));
+			DropUnsupportedCells(worldPoint);
 			RebuildMesh();
 			if (!MaybeCollapse(direction, num2))
 			{
@@ -235,23 +236,11 @@ public sealed class VoxelWallDamage : MonoBehaviour
 		{
 			return false;
 		}
-		meshCollider.sharedMesh = null;
 		meshCollider.enabled = false;
-		BoxCollider boxCollider = voxelObject.AddComponent<BoxCollider>();
-		boxCollider.center = new Vector3(0f, height * 0.5f, 0f);
-		boxCollider.size = new Vector3(width, height, Mathf.Max(depth, 0.18f));
-		voxelObject.transform.SetParent(null, worldPositionStays: true);
-		Rigidbody rigidbody = voxelObject.AddComponent<Rigidbody>();
-		rigidbody.mass = Mathf.Max(18f, width * height * depth * 38f);
-		rigidbody.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-		rigidbody.linearVelocity = blastDirection.normalized * 3.5f + Vector3.up * 1.25f;
-		rigidbody.angularVelocity = new Vector3(Random.Range(-1.2f, 1.2f), Random.Range(-0.35f, 0.35f), Random.Range(-1.2f, 1.2f));
-		Object.Destroy(voxelObject, 20f);
+		if(filter.sharedMesh && filter.sharedMesh.vertexCount>0)
+			PhysicalWreck.DropMesh(filter,Object.Instantiate(filter.sharedMesh),voxelObject.transform.position-blastDirection);
 		GpuDestructionWorld.Blast(voxelObject.transform.position + Vector3.up * height * 0.35f, Mathf.Max(1.2f, width * 0.45f), new Color(0.48f, 0.46f, 0.43f), Mathf.Clamp(removed * 24, 256, 1600));
-		filter = null;
-		material = null;
-		meshCollider = null;
-		voxelObject = null;
+		voxelObject.SetActive(false);
 		alive = null;
 		base.enabled = false;
 		wall.TakeDamage(wall.Health + 1f);
@@ -421,7 +410,30 @@ public sealed class VoxelWallDamage : MonoBehaviour
 		return false;
 	}
 
-	private void RebuildMesh()
+	private void DropUnsupportedCells(Vector3 hit)
+	{
+		var flat = new bool[nx*ny*nz];
+		for(int z=0;z<nz;z++)
+			for(int y=0;y<ny;y++)
+				for(int x=0;x<nx;x++) flat[x+nx*(y+ny*z)]=alive[x,y,z];
+		var groups=VoxelIslands.Find(flat,nx,ny);
+		if (!groups.Exists(g=>g.Exists(i=>i/nx%ny==0)))return;
+		var original=alive;
+		foreach(var group in groups) {
+			if(group.Exists(i=>i/nx%ny==0))continue;
+			alive=new bool[nx,ny,nz];
+			foreach(int i in group) {
+				int x=i%nx,y=i/nx%ny,z=i/(nx*ny);
+				alive[x,y,z]=true;
+				original[x,y,z]=false;
+			}
+			Mesh fragment;
+			try {fragment=BuildWallMesh();} finally {alive=original;}
+			PhysicalWreck.DropMesh(filter,fragment,hit);
+		}
+	}
+
+	private Mesh BuildWallMesh()
 	{
 		List<Vector3> list = new List<Vector3>(8192);
 		List<Vector3> list2 = new List<Vector3>(8192);
@@ -474,6 +486,12 @@ public sealed class VoxelWallDamage : MonoBehaviour
 		mesh.SetNormals(list2);
 		mesh.SetTriangles(list3, 0);
 		mesh.RecalculateBounds();
+		return mesh;
+	}
+
+	private void RebuildMesh()
+	{
+		Mesh mesh=BuildWallMesh();
 		Mesh sharedMesh = filter.sharedMesh;
 		filter.sharedMesh = mesh;
 		meshCollider.sharedMesh = null;

@@ -994,6 +994,7 @@ public partial class Buildable : MonoBehaviour
 			var raised = GetComponent<FieldElevatedSupport>();
 			if (raised && raised.DestructionVisual) source = raised.DestructionVisual;
 			BuildingVoxelDebris.Shatter(source, transform.position);
+			if (source != transform) PhysicalWreck.DropModel(source, transform.position);
 		}
 	}
 

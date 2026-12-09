@@ -64,7 +64,7 @@ public sealed class FieldTree : MonoBehaviour
 		float magnitude = new Vector2(vector.x, vector.z).magnitude;
 		if (reach >= Vector3.Distance(point, position + Vector3.up * height * 0.5f) + height * 0.59f)
 		{
-			RemoveTree();
+			Fall(point);
 			return true;
 		}
 		if (magnitude > radius + reach || vector.y - reach > height * 0.7f || vector.y + reach < 0f)
@@ -117,7 +117,7 @@ public sealed class FieldTree : MonoBehaviour
 			}
 			rigidbody.angularVelocity = Vector3.Cross(Vector3.up, vector.normalized) * 1.1f;
 			rigidbody.AddForce(vector.normalized * 0.8f, ForceMode.VelocityChange);
-			Invoke("RemoveTree", 2f);
+			Invoke("RemoveTree", 9f);
 		}
 	}
 }

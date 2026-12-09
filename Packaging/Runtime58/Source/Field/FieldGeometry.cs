@@ -58,7 +58,7 @@ public static class FieldGeometry
 		surfaces[mesh] = collider;
 	}
 
-	private static BreakablePart Damageable(MeshFilter mesh)
+	internal static BreakablePart Damageable(MeshFilter mesh)
 	{
 		Collider collider = Surface(mesh);
 		if (!collider || (!UISettings.RealisticDestruction && mesh.GetComponentInParent<Buildable>()))
@@ -95,6 +95,7 @@ public static class FieldGeometry
 	{
 		pending.Clear();
 		FieldFragments.Clear();
+		PhysicalWreck.ClearAll();
 		foreach (var bounds in buildings.Values)
 		{
 			if (!bounds) continue;
@@ -206,6 +207,7 @@ public static class FieldGeometry
 		{
 			AddHull(array[i]);
 		}
+		StructuralSupport.Register(b.gameObject, array);
 	}
 
 	private static bool CompactTree(GameObject root)
@@ -276,6 +278,7 @@ public static class FieldGeometry
 			{
 				AddHull(componentsInChildren[i]);
 			}
+			StructuralSupport.Register(root, componentsInChildren);
 		}
 		FieldSurfaces.SurfaceRoot(root);
 	}

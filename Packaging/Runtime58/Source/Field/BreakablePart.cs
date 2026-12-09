@@ -26,6 +26,7 @@ public sealed class BreakablePart : MonoBehaviour
 	private int remaining;
 
 	private bool[] cells;
+	private List<List<int>> islands;
 
 	private static readonly Vector3Int[] directions = new Vector3Int[6]
 	{
@@ -103,6 +104,7 @@ public sealed class BreakablePart : MonoBehaviour
 			damaged = null;
 		}
 		cells = null;
+		islands = null;
 		remaining = 0;
 		return true;
 	}
@@ -134,9 +136,11 @@ public sealed class BreakablePart : MonoBehaviour
 	{
 		Bounds bounds = original.bounds;
 		Vector3 vector = Vector3.Scale(bounds.size, base.transform.lossyScale);
-		nx = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(vector.x) / 0.24f), 1, 16);
-		ny = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(vector.y) / 0.24f), 1, 16);
-		nz = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(vector.z) / 0.24f), 1, 16);
+		var size = new Vector3(Mathf.Abs(vector.x),Mathf.Abs(vector.y),Mathf.Abs(vector.z));
+		// Give long, narrow parts enough cross sections to cut at the actual impact.
+		nx = Resolution(size.x,Mathf.Max(size.y,size.z));
+		ny = Resolution(size.y,Mathf.Max(size.x,size.z));
+		nz = Resolution(size.z,Mathf.Max(size.x,size.y));
 		cell = new Vector3(bounds.size.x / (float)nx, bounds.size.y / (float)ny, bounds.size.z / (float)nz);
 		min = bounds.min;
 		cells = new bool[nx * ny * nz];
@@ -229,6 +233,52 @@ public sealed class BreakablePart : MonoBehaviour
 		}
 	}
 
+	static int Resolution(float length,float cross)
+	{
+		return Mathf.Clamp(Mathf.CeilToInt(length/.24f),1,length>3*cross?128:16);
+	}
+
+	internal bool AppendIslands(List<StructuralSupport.Region> output)
+	{
+		if (cells==null) return false;
+		if (islands==null) islands=VoxelIslands.Find(cells,nx,ny);
+		foreach (var group in islands) {
+			Bounds local=new Bounds();
+			for(int n=0;n<group.Count;n++) {
+				int i=group[n];
+				var corner=min+Vector3.Scale(cell,new Vector3(i%nx,i/nx%ny,i/(nx*ny)));
+				if(n==0)local=new Bounds(corner+cell*.5f,cell);
+				else {local.Encapsulate(corner);local.Encapsulate(corner+cell);}
+			}
+			output.Add(new StructuralSupport.Region {mesh=filter,cells=group,
+				bounds=StructuralSupport.WorldBounds(transform,local)});
+		}
+		return true;
+	}
+
+	internal Mesh Extract(List<int> region)
+	{
+		Mesh snapshot;
+		if(region==null || region.Count==remaining) {
+			snapshot=Instantiate(filter.sharedMesh);
+			remaining=0;cells=null;
+			intact.enabled=false;
+			if(collision)collision.enabled=false;
+			RemoveMesh();
+		} else {
+			var source=cells;
+			cells=new bool[source.Length];
+			foreach(int i in region)cells[i]=true;
+			snapshot=new Mesh();
+			try {WriteMesh(snapshot);} finally {cells=source;}
+			foreach(int i in region)cells[i]=false;
+			remaining-=region.Count;
+			Rebuild();
+		}
+		islands=null;
+		return snapshot;
+	}
+
 	public void Carve(Vector3 point, float radius)
 	{
 		if (!intact || !filter || !filter.sharedMesh)
@@ -243,6 +293,7 @@ public sealed class BreakablePart : MonoBehaviour
 		{
 			return;
 		}
+		var support = componentInParent ? null : StructuralSupport.BeforeHit(filter);
 		Bounds bounds = GetComponent<Renderer>().bounds;
 		if ((bounds.center - point).magnitude + bounds.extents.magnitude <= radius)
 		{
@@ -252,6 +303,7 @@ public sealed class BreakablePart : MonoBehaviour
 				collision.enabled = false;
 			}
 			RemoveMesh();
+			if(support)support.Resolve(point);
 			if ((bool)componentInParent && componentInParent.stem == filter)
 			{
 				componentInParent.RemoveTree();
@@ -299,6 +351,7 @@ public sealed class BreakablePart : MonoBehaviour
 		}
 		FieldMapCulling.Damaged(base.transform);
 		remaining -= num;
+		islands = null;
 		Material sharedMaterial2 = GetComponent<Renderer>().sharedMaterial;
 		Color color2 = (((bool)sharedMaterial2 && sharedMaterial2.HasProperty("_Color")) ? sharedMaterial2.color : Color.gray);
 		Vector3 vector2 = zero / num;
@@ -321,9 +374,23 @@ public sealed class BreakablePart : MonoBehaviour
 		{
 			Rebuild();
 		}
+		if(support)support.Resolve(point);
 	}
 
 	private void Rebuild()
+	{
+		if (!damaged) damaged=new Mesh {name="Damaged surface"};
+		WriteMesh(damaged);
+		filter.sharedMesh=damaged;
+		if (!collision) {
+			collision=intact.gameObject.AddComponent<MeshCollider>();
+			if(GetComponentInParent<Rigidbody>())collision.convex=true;
+		}
+		collision.sharedMesh=null;
+		collision.sharedMesh=damaged;
+	}
+
+	private void WriteMesh(Mesh target)
 	{
 		List<Vector3> list = new List<Vector3>();
 		List<int> list2 = new List<int>();
@@ -361,30 +428,13 @@ public sealed class BreakablePart : MonoBehaviour
 				}
 			}
 		}
-		if (!damaged)
-		{
-			damaged = new Mesh
-			{
-				name = "Damaged surface"
-			};
-		}
-		damaged.Clear();
-		damaged.SetVertices(list);
-		damaged.SetUVs(0, list3);
-		damaged.SetTriangles(list2, 0);
-		damaged.RecalculateNormals();
-		damaged.RecalculateBounds();
-		filter.sharedMesh = damaged;
-		if (!collision)
-		{
-			collision = intact.gameObject.AddComponent<MeshCollider>();
-			if ((bool)GetComponentInParent<Rigidbody>())
-			{
-				collision.convex = true;
-			}
-		}
-		collision.sharedMesh = null;
-		collision.sharedMesh = damaged;
+		target.Clear();
+		if(list.Count>65535)target.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+		target.SetVertices(list);
+		target.SetUVs(0, list3);
+		target.SetTriangles(list2, 0);
+		target.RecalculateNormals();
+		target.RecalculateBounds();
 	}
 
 	private void OnDestroy()

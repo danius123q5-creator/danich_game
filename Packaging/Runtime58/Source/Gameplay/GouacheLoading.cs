@@ -47,12 +47,26 @@ internal sealed class GouacheLoading : MonoBehaviour
         new Plate("woodland","ЛЕСНАЯ РАЗВЕДКА","WOODLAND RECON","Запомни дорогу от найденных ресурсов обратно к базе.","Trace a route back to base when you find resources in the woods."),
         new Plate("hillside","НА ВЫСОТЕ","HIGH GROUND","Осмотри периметр сверху и найди промежутки между укреплениями.","Survey your perimeter from above to spot gaps between defenses."),
         new Plate("tower","ВНУТРИ БАШНИ","INSIDE THE TOWER","При расширении базы оставь место для прохода между установками.","When expanding, leave room to walk between your installations.")
+        ,new Plate("windfarm","ВЕТРОПАРК","WIND FARM","Ветряк даёт сети 30 Вт. Для постройки нужны 300 металла и 150 нефти.","A wind turbine supplies 30 W. It costs 300 metal and 150 oil to build."),
+        new Plate("refineryworks","НЕФТЕПЕРЕРАБОТКА","OIL REFINING","Подведи нефтяную трубу к НПС. От станции проложи бензиновую трубу к потребителю.","Run an oil pipe to the refinery. Connect its output to a consumer with a petrol pipe."),
+        new Plate("fortwall","ВНЕШНЯЯ СТЕНА","OUTER WALL","Оставь проход вдоль внутренней стороны стены, чтобы добраться до повреждённой секции между волнами.","Leave a path along the inside of the wall to reach damaged sections between waves."),
+        new Plate("sentryline","ТУРЕЛИ НА РУБЕЖЕ","SENTRY LINE","Проверь, простреливают ли турели подходы к базе. Особое внимание удели проходам между стенами.","Check that turrets cover the approaches to your base, especially the gaps between walls."),
+        new Plate("oilchain","ОТ НЕФТИ ДО БЕНЗИНА","FROM OIL TO PETROL","Подавай нефть с вышки на НПС. Готовый бензин направь по отдельной трубе в хранилище или к генератору.","Pipe crude from the pumpjack to the refinery. Route the petrol through a separate pipe to storage or a generator.")
     };
 
     internal const float MinimumSeconds = 15f;
     const float SlideSeconds = 5f, DissolveSeconds = .45f, FadeSeconds = .32f;
     internal static int Count => plates.Length;
-    Texture2D texture, previous, captionShade;
+    sealed class Artwork : IDisposable
+    {
+        internal Texture2D background, subject;
+        internal Rect crop;
+        internal float started, direction;
+        public void Dispose() { if(background)Destroy(background); if(subject)Destroy(subject); }
+    }
+
+    Artwork texture, previous;
+    Texture2D captionShade;
     float nextSlideAt, changedAt;
     UnityWebRequest request;
     Coroutine reading;
@@ -101,28 +115,66 @@ internal sealed class GouacheLoading : MonoBehaviour
     }
     IEnumerator ReadPlate(int index)
     {
-        string file=Path.Combine(Application.streamingAssetsPath,"LoadingArt",plates[index].file+".bc3");
+        string file=Path.Combine(Application.streamingAssetsPath,"LoadingArt",plates[index].file+".layers");
         var transfer=UnityWebRequest.Get(new Uri(file).AbsoluteUri);
         request=transfer;
         yield return transfer.SendWebRequest();
         try {
-            if(transfer.result==UnityWebRequest.Result.Success && transfer.downloadedBytes==1024u*576u) {
+            if(transfer.result==UnityWebRequest.Result.Success) {
+                var art=Decode(transfer.downloadHandler.data);
+                art.started=Time.realtimeSinceStartup;
+                art.direction=index%2==0?1f:-1f;
+                previous?.Dispose();
                 previous=texture;
+                texture=art;
                 current=index;
-                changedAt=Time.realtimeSinceStartup;
-                texture=new Texture2D(1024,576,TextureFormat.DXT5,false);
-                texture.LoadRawTextureData(transfer.downloadHandler.data);
-                texture.Apply(false,true);
-                texture.wrapMode=TextureWrapMode.Clamp;texture.filterMode=FilterMode.Bilinear;
+                changedAt=art.started;
             } else Debug.LogWarning("Loading illustration: "+plates[index].file+" — "+transfer.error);
+        } catch(Exception error) { Debug.LogWarning("Loading illustration "+plates[index].file+": "+error.Message);
         } finally {transfer.Dispose();request=null;reading=null;}
     }
+    static Artwork Decode(byte[] data)
+    {
+        if(data.Length<12 || data[0]!='Z' || data[1]!='L' || data[2]!='0' || data[3]!='2')
+            throw new InvalidDataException("Invalid layer header");
+        int x=BitConverter.ToUInt16(data,4),y=BitConverter.ToUInt16(data,6);
+        int w=BitConverter.ToUInt16(data,8),h=BitConverter.ToUInt16(data,10);
+        if(w==0 || h==0 || ((x|y|w|h)&3)!=0 || x+w>1024 || y+h>576 || data.Length!=12+1024*576+w*h)
+            throw new InvalidDataException("Invalid layer dimensions");
+        var art=new Artwork {crop=new Rect(x,y,w,h)};
+        try {
+            art.background=ReadTexture(data,12,1024,576);
+            art.subject=ReadTexture(data,12+1024*576,w,h);
+            return art;
+        } catch {art.Dispose();throw;}
+    }
+    static Texture2D ReadTexture(byte[] data,int offset,int w,int h)
+    {
+        var bytes=new byte[w*h];
+        Buffer.BlockCopy(data,offset,bytes,0,bytes.Length);
+        var result=new Texture2D(w,h,TextureFormat.DXT5,false);
+        try {
+            result.LoadRawTextureData(bytes);
+            result.wrapMode=TextureWrapMode.Clamp;
+            result.filterMode=FilterMode.Bilinear;
+            result.Apply(false,true);
+            return result;
+        } catch {Destroy(result);throw;}
+    }
+    internal void ReviewTheme(int index)
+    {
+        CancelRead();
+        nextSlideAt=float.PositiveInfinity;
+        reading=StartCoroutine(ReadPlate(index));
+    }
+    internal bool ReviewReady { get { return reading==null && ArtReady; } }
     internal void Begin()
     {
         if(showing && fadeAt<0)return;
         if(showing)Close();
-        if(reading==null && !texture)ChooseNext();
+        if(reading==null && texture==null)ChooseNext();
         began=Time.realtimeSinceStartup;nextSlideAt=began+SlideSeconds;fadeAt=-1;showing=true;alpha=.05f;
+        if(texture!=null)texture.started=began;
     }
     internal void Finish()
     {
@@ -134,7 +186,7 @@ internal sealed class GouacheLoading : MonoBehaviour
     {
         if(!showing)return;
         float now=Time.realtimeSinceStartup;
-        if(previous && now-changedAt>=DissolveSeconds) { Destroy(previous);previous=null; }
+        if(previous!=null && now-changedAt>=DissolveSeconds) { previous.Dispose();previous=null; }
         if(now>=nextSlideAt && (fadeAt<0 || now<fadeAt-DissolveSeconds) && reading==null) {
             nextSlideAt=now+SlideSeconds;
             ChooseNext();
@@ -147,9 +199,8 @@ internal sealed class GouacheLoading : MonoBehaviour
     void Close()
     {
         showing=false;fadeAt=-1;CancelRead();
-        if(texture)Destroy(texture);
-        texture=null;
-        if(previous)Destroy(previous);previous=null;
+        texture?.Dispose();texture=null;
+        previous?.Dispose();previous=null;
     }
     void CancelRead()
     {
@@ -168,6 +219,23 @@ internal sealed class GouacheLoading : MonoBehaviour
         style.normal.textColor=Color.white;return style;
     }
     static void Fill(Rect area,Color color){GUI.color=color;GUI.DrawTexture(area,Texture2D.whiteTexture);}
+    static void DrawLayers(Artwork art,float w,float h,float opacity)
+    {
+        float phase=Mathf.Clamp01((Time.realtimeSinceStartup-art.started)/SlideSeconds);
+        float travel=art.direction*Mathf.SmoothStep(-1,1,phase);
+        float basis=Mathf.Max(w/1024f,h/576f);
+        float back=basis*(1.042f+.008f*phase);
+        float bx=(w-1024*back)*.5f-9*basis*travel;
+        float by=(h-576*back)*.5f+3*basis*travel;
+        GUI.color=new Color(1,1,1,opacity);
+        GUI.DrawTexture(new Rect(bx,by,1024*back,576*back),art.background);
+
+        Rect crop=art.crop;
+        float front=basis*(1.092f+.018f*phase);
+        float fx=(w-1024*front)*.5f+crop.x*front+19*basis*travel;
+        float fy=(h-576*front)*.5f+crop.y*front-5*basis*travel;
+        GUI.DrawTexture(new Rect(fx,fy,crop.width*front,crop.height*front),art.subject);
+    }
     internal void Draw()
     {
         if(!showing || Event.current.type!=EventType.Repaint)return;
@@ -177,18 +245,13 @@ internal sealed class GouacheLoading : MonoBehaviour
             float w=Screen.width,h=Screen.height,t=Time.realtimeSinceStartup-began;
             float unit=Mathf.Min(w/1600f,h/900f);
             Fill(new Rect(0,0,w,h),new Color(.045f,.055f,.075f,alpha));
-            if(texture) {
-                float scale=Mathf.Max(w/1024f,h/576f)*(1.018f+.012f*Mathf.Sin(t*.14f));
-                float width=1024*scale,height=576*scale;
-                float drift=Mathf.Sin(t*.17f)*(width-w)*.16f;
-                GUI.color=new Color(1,1,1,alpha);
-                Rect frame=new Rect((w-width)*.5f+drift,(h-height)*.5f,width,height);
-                if(previous) {
-                    GUI.DrawTexture(frame,previous);
-                    float blend=Mathf.SmoothStep(0,1,(Time.realtimeSinceStartup-changedAt)/DissolveSeconds);
-                    GUI.color=new Color(1,1,1,alpha*blend);
+            if(texture!=null) {
+                float blend=1;
+                if(previous!=null) {
+                    DrawLayers(previous,w,h,alpha);
+                    blend=Mathf.SmoothStep(0,1,(Time.realtimeSinceStartup-changedAt)/DissolveSeconds);
                 }
-                GUI.DrawTexture(frame,texture);
+                DrawLayers(texture,w,h,alpha*blend);
             }
             if(headline==null) {
                 headline=Style(TextAnchor.UpperLeft,true);

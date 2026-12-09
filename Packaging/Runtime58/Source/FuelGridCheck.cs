@@ -18,7 +18,8 @@ public static class FuelGridCheck
     }
     public static IEnumerator Guard(Action<bool> start) {
         var exchange=OnlineProtocol.Argument("-coop-scene-check");
-        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-destruction-check") >= 0
+        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-structure-check") >= 0
+            ? CheckStructure(start) : Array.IndexOf(Environment.GetCommandLineArgs(), "-destruction-check") >= 0
             ? CheckDestruction(start) : exchange == null ? Run(start) : CoopSceneCheck.Run(start,exchange);
         while(true) {
             bool more;
@@ -28,6 +29,50 @@ public static class FuelGridCheck
             yield return steps.Current;
         }
         Debug.Log("FUEL-CHECK COMPLETE"); Application.Quit(0);
+    }
+    static IEnumerator CheckStructure(Action<bool> start) {
+        start(false);
+        yield return null;
+        UISettings.SetOldPhysics(false);
+        var turbine=Place(FieldGameplay.WindTurbineId,75,48);
+        var factory=Place(Petroleum.Processor,58,48);
+        var wall=Place(16,67,48);
+        turbine.RebuildVisual();
+        factory.RebuildVisual();
+        wall.RebuildVisual();
+        yield return null;
+        Physics.SyncTransforms();
+        var mast=turbine.GetComponentsInChildren<MeshFilter>().Single(m=>m.name=="Mast");
+        var center=mast.GetComponent<Renderer>().bounds;
+        var at=new Vector3(center.center.x,center.min.y+5,center.center.z);
+        FieldGeometry.Blast(at+Vector3.right*(center.extents.x-.05f),.34f);
+        while(FieldGeometry.PendingBlasts>0)FieldGeometry.FlushBlasts();
+        Check(turbine.Health>0 && mast.sharedMesh!=null && mast.sharedMesh.name=="Damaged surface",
+              "mast stands after a shallow notch (health="+turbine.Health+", mesh="+mast.sharedMesh+", bounds="+center+")");
+        FieldGeometry.Blast(at,1.5f);
+        while(FieldGeometry.PendingBlasts>0)FieldGeometry.FlushBlasts();
+        yield return null;
+        var falling=UnityEngine.Object.FindObjectsByType<PhysicalWreck>(FindObjectsSortMode.None)
+            .Single(w=>w.transform.Find("Nacelle")!=null).GetComponent<Rigidbody>();
+        Check(!turbine && falling && !falling.isKinematic && falling.useGravity,"cut mast and rotor detach from base");
+        float initialHeight=falling.worldCenterOfMass.y;
+        yield return new WaitForSeconds(.65f);
+        Check(falling.worldCenterOfMass.y<initialHeight-.35f,"gravity lowers disconnected turbine");
+        int CountBodies()=>UnityEngine.Object.FindObjectsByType<PhysicalWreck>(FindObjectsSortMode.None).Length;
+        int before=CountBodies();
+        factory.TakeDamage(factory.Health+1);
+        yield return null;
+        Check(!factory && CountBodies()>before,"refinery wreck has physical collision");
+        before=CountBodies();
+        wall.TakeDamage(wall.Health+1);
+        yield return null;
+        Check(!wall && CountBodies()>before,"wall destruction creates physical debris");
+        var classic=Place(FieldGameplay.WindTurbineId,88,48);
+        yield return null;
+        UISettings.SetOldPhysics(true);
+        classic.TakeDamage(classic.Health+1);
+        yield return null;
+        Check(!classic && CountBodies()==0,"classic destruction leaves no rigid bodies");
     }
     static IEnumerator CheckDestruction(Action<bool> start) {
         start(false);

@@ -19,6 +19,40 @@ public partial class GameRoot
     IEnumerator LoadingArtReview(string folder,string mode)
     {
         splashActive=false;
+        if(mode=="depth-preview") {
+            loadingArt.Begin();
+            var loaded=new HashSet<string>();
+            int frame=0;
+            for(int index=0;index<GouacheLoading.Count;index++) {
+                loadingArt.ReviewTheme(index);
+                float deadline=Time.realtimeSinceStartup+8;
+                while(!loadingArt.ReviewReady && Time.realtimeSinceStartup<deadline)yield return null;
+                if(!loadingArt.ReviewReady || !loaded.Add(loadingArt.Theme)) {
+                    Debug.LogError("Layer pair failed at index "+index); Application.Quit(9); yield break;
+                }
+                if(index<GouacheLoading.Count-5)continue;
+                float start=Time.realtimeSinceStartup;
+                for(int sample=0;sample<48;sample++) {
+                    while(Time.realtimeSinceStartup<start+sample/10f)yield return null;
+                    yield return new WaitForEndOfFrame();
+                    var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                    var jpg=shot.EncodeToJPG(90);
+                    Destroy(shot);
+                    File.WriteAllBytes(Path.Combine(folder,"frame-"+frame.ToString("D3")+".jpg"),jpg);
+                    if(sample==24)File.WriteAllBytes(Path.Combine(folder,loadingArt.Theme+".jpg"),jpg);
+                    frame++;
+                }
+            }
+            File.WriteAllText(Path.Combine(folder,mode+".ok"),loaded.Count+" paired posters");
+            Application.Quit();
+            yield break;
+        }
+        if(mode=="capture-layers") {
+            yield return CaptureLoadingSubjects(folder);
+            File.WriteAllText(Path.Combine(folder,mode+".ok"),"PASS");
+            Application.Quit();
+            yield break;
+        }
         if(mode=="gallery") {
             var seen=new HashSet<string>();
             loadingArt.Begin();
