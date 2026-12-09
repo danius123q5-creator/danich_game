@@ -18,7 +18,8 @@ public static class FuelGridCheck
     }
     public static IEnumerator Guard(Action<bool> start) {
         var exchange=OnlineProtocol.Argument("-coop-scene-check");
-        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-structure-check") >= 0
+        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-dismantle-check") >= 0
+            ? CheckDismantle(start) : Array.IndexOf(Environment.GetCommandLineArgs(), "-structure-check") >= 0
             ? CheckStructure(start) : Array.IndexOf(Environment.GetCommandLineArgs(), "-destruction-check") >= 0
             ? CheckDestruction(start) : exchange == null ? Run(start) : CoopSceneCheck.Run(start,exchange);
         while(true) {
@@ -30,6 +31,48 @@ public static class FuelGridCheck
         }
         Debug.Log("FUEL-CHECK COMPLETE"); Application.Quit(0);
     }
+    static IEnumerator CheckDismantle(Action<bool> start) {
+        GameRoot.Sandbox=true;
+        start(false);
+        yield return null;
+        var player=PlayerController.Me;
+        var camera=Camera.main;
+        foreach (bool classic in new[]{false,true}) {
+            UISettings.SetOldPhysics(classic);
+            var target=Place(Petroleum.Processor,80,74);
+            var other=Place(Petroleum.Processor,90,74);
+            var third=Place(Petroleum.Processor,98,74);
+            foreach(var b in new[]{target,other,third}) {
+                b.transform.position+=Vector3.up*65;
+                b.RebuildVisual();
+            }
+            yield return null;
+            var point=target.GetComponentsInChildren<Collider>().First(c=>c.enabled && !c.isTrigger).bounds.center;
+            var trigger=new GameObject("Non-solid interaction zone");
+            trigger.transform.position=point-Vector3.forward*5;
+            trigger.AddComponent<BoxCollider>().isTrigger=true;
+            camera.transform.SetPositionAndRotation(point-Vector3.forward*18,Quaternion.identity);
+            Physics.SyncTransforms();
+            player.Metal=0;player.Oil=0;
+            int cost=target.BuildCost,oilCost=FieldGameplay.PlacementOil(cost,target.Type);
+            int debris=BuildingVoxelDebris.TotalEmitted;
+            int Wrecks()=>UnityEngine.Object.FindObjectsByType<PhysicalWreck>(FindObjectsSortMode.None).Length;
+            int wrecks=Wrecks();
+            player.SendMessage("SellBuild",SendMessageOptions.RequireReceiver);
+            Check(!target.gameObject.activeInHierarchy && !Buildable.All.Contains(target),"RMB target removed immediately at 18 m");
+            Check(other.isActiveAndEnabled && third.isActiveAndEnabled,"single sale preserves neighbours");
+            player.SendMessage("SellBuild",SendMessageOptions.RequireReceiver);
+            Check(player.Metal==Mathf.Min(cost,PlayerController.MetalMax) && player.Oil==oilCost,"sale refunds once");
+            point=other.GetComponentsInChildren<Collider>().First(c=>c.enabled && !c.isTrigger).bounds.center;
+            camera.transform.SetPositionAndRotation(point-Vector3.forward*18,Quaternion.identity);
+            player.SendMessage("DeleteByClass",SendMessageOptions.RequireReceiver);
+            Check(!other.gameObject.activeInHierarchy && !third.gameObject.activeInHierarchy,"class dismantle clears both targets");
+            yield return null;
+            Check(!target && !other && !third && Wrecks()==wrecks && BuildingVoxelDebris.TotalEmitted==debris,"sale leaves no visible or physical duplicate, classic="+classic);
+            UnityEngine.Object.Destroy(trigger);
+        }
+    }
+
     static IEnumerator CheckStructure(Action<bool> start) {
         start(false);
         yield return null;

@@ -3,7 +3,7 @@ using UnityEngine;
 
 public static class GameVersion
 {
-	public const string Current = "5.8.3.1";
+	public const string Current = "5.8.3.2";
 
 	public const string WebCodename = "еблан эдишн zombie shooter";
 

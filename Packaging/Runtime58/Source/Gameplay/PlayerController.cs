@@ -1009,7 +1009,7 @@ public partial class PlayerController : MonoBehaviour
 				SetAimed(null);
 				return;
 			}
-			SetAimed(RaycastNoSelf(30f, out var best) ? best.collider.GetComponentInParent<Buildable>() : null);
+			SetAimed(RaycastNoSelf(BuildReachDefault, out var best, QueryTriggerInteraction.Ignore) ? best.collider.GetComponentInParent<Buildable>() : null);
 			if (Input.GetKeyDown(KeyCode.G) && AirStrike.AnyOnline() && RaycastNoSelf(300f, out var best2))
 			{
 				AirStrike.Designate(best2.point);
@@ -1059,7 +1059,7 @@ public partial class PlayerController : MonoBehaviour
 				break;
 			case Tool.Build:
 				HandleBuildInput();
-				if (Input.GetMouseButtonDown(1))
+				if (Input.GetMouseButtonDown(1) && !layingDrag)
 				{
 					SellBuild();
 				}
@@ -1417,7 +1417,7 @@ public partial class PlayerController : MonoBehaviour
 		return false;
 	}
 
-	private bool RaycastNoSelf(float dist, out RaycastHit best)
+	private bool RaycastNoSelf(float dist, out RaycastHit best, QueryTriggerInteraction triggers = QueryTriggerInteraction.UseGlobal)
 	{
 		Vector3 origin;
 		Vector3 direction;
@@ -1436,16 +1436,21 @@ public partial class PlayerController : MonoBehaviour
 			origin = cam.transform.position;
 			direction = cam.transform.forward;
 		}
-		int num = Physics.RaycastNonAlloc(origin, direction, _rayHits, dist);
+		var hits = _rayHits;
+		int num = Physics.RaycastNonAlloc(origin, direction, hits, dist, Physics.DefaultRaycastLayers, triggers);
+		if (num == hits.Length) {
+			hits = Physics.RaycastAll(origin, direction, dist, Physics.DefaultRaycastLayers, triggers);
+			num = hits.Length;
+		}
 		float num2 = float.MaxValue;
 		bool result = false;
 		best = default(RaycastHit);
 		for (int i = 0; i < num; i++)
 		{
-			if (!(_rayHits[i].collider.GetComponentInParent<PlayerController>() == this) && _rayHits[i].distance < num2)
+			if (!(hits[i].collider.GetComponentInParent<PlayerController>() == this) && hits[i].distance < num2)
 			{
-				num2 = _rayHits[i].distance;
-				best = _rayHits[i];
+				num2 = hits[i].distance;
+				best = hits[i];
 				result = true;
 			}
 		}
@@ -2327,13 +2332,15 @@ public partial class PlayerController : MonoBehaviour
 
 	private void SellBuild()
 	{
-		if (!RaycastNoSelf(8f, out var best))
+		if (!RaycastNoSelf(BuildReachDefault, out var best, QueryTriggerInteraction.Ignore))
 		{
 			return;
 		}
 		Buildable componentInParent = best.collider.GetComponentInParent<Buildable>();
 		if (!(componentInParent != null))
 		{
+			if (best.collider.GetComponentInParent<Refinery>())
+				Toast(Lang.T("Это НПЗ на карте. Его можно захватить.", "This refinery is a map objective. You can capture it."));
 			return;
 		}
 		if (componentInParent is Dispenser { Critical: not false })
@@ -2449,7 +2456,7 @@ public partial class PlayerController : MonoBehaviour
 
 	private void DeleteByClass()
 	{
-		if (!RaycastNoSelf(8f, out var best))
+		if (!RaycastNoSelf(BuildReachDefault, out var best, QueryTriggerInteraction.Ignore))
 		{
 			Toast(Lang.T("наведись на постройку, чтобы снести весь её класс", "aim at a building to delete its whole class"));
 			return;

@@ -1000,8 +1000,10 @@ public partial class Buildable : MonoBehaviour
 
 	public void Dismantle()
 	{
-		EmitDestructionVoxels();
-		FieldDefeat.Remove(base.gameObject);
+		if (dead || !gameObject.activeSelf || this is Dispenser { Critical: true }) return;
+		dead = true;
+		gameObject.SetActive(false);
+		Object.Destroy(gameObject);
 	}
 
 	protected virtual void OnDeath()
