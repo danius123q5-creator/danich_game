@@ -222,7 +222,7 @@ public static class MapLandscape
 
 	public static Vector3 NavigationTarget(Vector3 from, Vector3 target)
 	{
-		if (CustomMapRuntime.Document != null || TravelerMode.Active != null)
+		if (CustomMapRuntime.Document != null || DeathTrain.Active != null || TravelerMode.Active != null)
 		{
 			return target;
 		}

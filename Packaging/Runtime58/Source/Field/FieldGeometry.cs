@@ -297,6 +297,8 @@ public static class FieldGeometry
 		{
 			return;
 		}
+		var train = DeathTrain.Active;
+		if (train && train.Consist && renderer.transform.IsChildOf(train.Consist)) return;
 		MeshFilter component = renderer.GetComponent<MeshFilter>();
 		Collider component2 = renderer.GetComponent<Collider>();
 		if ((bool)component && (bool)component.sharedMesh && (bool)component2 && component2.enabled && !component2.isTrigger && !Surface(component) && !(component2 is CharacterController) && !component.GetComponentInParent<Buildable>() && !component.GetComponentInParent<PlayerController>() && !component.GetComponentInParent<Zombie>() && !component.GetComponentInParent<Rigidbody>() && !(renderer.bounds.size.sqrMagnitude > 32400f) && renderer.gameObject.layer != 2)

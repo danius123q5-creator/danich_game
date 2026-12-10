@@ -16,7 +16,7 @@ public sealed class FieldCinematography : MonoBehaviour
 
 	private bool unavailable;
 
-	internal static readonly bool LegacyLight = Array.IndexOf(Environment.GetCommandLineArgs(), "-qa-legacy-light") >= 0;
+	internal static readonly bool LegacyLight = FieldTrainForest.LegacyLight;
 
 	private Renderer glow;
 
@@ -82,15 +82,24 @@ public sealed class FieldCinematography : MonoBehaviour
 		{
 			return color;
 		}
-		
-		{}
-		{}
+		DeathTrain active = DeathTrain.Active;
+		if ((bool)active && (bool)active.Consist && active.NightFactor < 0.6f && FieldWinterRoute.Region(active.Consist.position.z) >= 5)
+		{
+			float maxColorComponent = color.maxColorComponent;
+			color = Color.Lerp(color, new Color(maxColorComponent, 0.98f * maxColorComponent, 0.95f * maxColorComponent), 0.66f);
+		}
+		if ((bool)active && (bool)active.Consist && FieldTrainForest.IsForest(active.Consist.position.z) && active.NightFactor < 0.55f)
+		{
+			float maxColorComponent2 = color.maxColorComponent;
+			float num = 1f - Mathf.SmoothStep(0f, 1f, active.NightFactor / 0.55f);
+			color = Color.Lerp(color, new Color(maxColorComponent2 * 0.91f, maxColorComponent2 * 0.98f, maxColorComponent2 * 0.94f, color.a), 0.86f * num);
+		}
 		if (LegacyLight)
 		{
 			return new Color(color.r * 1.025f, color.g * 0.987f, color.b * 0.94f, color.a);
 		}
 		float t = Mathf.Clamp01(Mathf.InverseLerp(0.06f, 0.33f, color.r - color.b));
-		float value = ((1f - DayNight.Night01));
+		float value = (DeathTrain.Active ? (1f - DeathTrain.Active.NightFactor) : (1f - DayNight.Night01));
 		float num2 = 1f + 0.17f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.9f, value));
 		return new Color(color.r * Mathf.Lerp(1.035f, 1.13f, t) * num2, color.g * Mathf.Lerp(1.005f, 0.985f, t) * num2, color.b * Mathf.Lerp(0.975f, 0.79f, t) * num2, color.a);
 	}
@@ -110,10 +119,14 @@ public sealed class FieldCinematography : MonoBehaviour
 		{
 			return original;
 		}
-		
-		float value = 1f - DayNight.Night01;
+		DeathTrain active = DeathTrain.Active;
+		float value = 1f - (active ? active.NightFactor : DayNight.Night01);
 		float num = 0.43f;
-		
+		if ((bool)active && (bool)active.Consist && FieldWinterRoute.Region(active.Consist.position.z) >= 5)
+		{
+			num = 0.14f;
+		}
+		else if (!active)
 		{
 			switch (GameBootstrap.MapVariant)
 			{
@@ -139,7 +152,7 @@ public sealed class FieldCinematography : MonoBehaviour
 		{
 			return new Color(color.r * 0.92f, color.g * 1.02f, color.b * 1.13f, color.a);
 		}
-		float value = ((1f - DayNight.Night01));
+		float value = (DeathTrain.Active ? (1f - DeathTrain.Active.NightFactor) : (1f - DayNight.Night01));
 		float num = Mathf.Lerp(1f, 0.88f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 0.95f, value)));
 		return new Color(color.r * 0.86f * num, color.g * 0.96f * num, color.b * 1.14f * num, color.a);
 	}
@@ -256,7 +269,7 @@ public sealed class FieldCinematography : MonoBehaviour
 		Vector3 vector = inputSun * Vector3.back;
 		float y = vector.y;
 		Vector3 vector2 = new Vector3(vector.x, 0f, vector.z);
-		if (y > 0.15f && vector2.sqrMagnitude > 0.008f)
+		if (!DeathTrain.Active && y > 0.15f && vector2.sqrMagnitude > 0.008f)
 		{
 			float num = Mathf.Lerp(y, Mathf.Clamp(y * 0.55f, 0.21f, 0.44f), Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.55f, y)));
 			vector = vector2.normalized * Mathf.Sqrt(1f - num * num) + Vector3.up * num;
@@ -274,7 +287,7 @@ public sealed class FieldCinematography : MonoBehaviour
 			sun.shadows = savedShadows;
 		}
 		sun.transform.rotation = outputSun;
-		if ((DayNight.Night01) < 0.5f && EngineerGraphics.Shadows >= 1f && savedShadows != LightShadows.None)
+		if ((DeathTrain.Active ? DeathTrain.Active.NightFactor : DayNight.Night01) < 0.5f && EngineerGraphics.Shadows >= 1f && savedShadows != LightShadows.None)
 		{
 			sun.shadowStrength = Mathf.Max(savedShadowStrength, 0.99f);
 			sun.shadowBias = Mathf.Min(savedShadowBias, Mathf.Max(0.018f, savedShadowBias * 0.78f));
@@ -345,7 +358,7 @@ public sealed class FieldCinematography : MonoBehaviour
 
 	private void BeforeView(Camera camera)
 	{
-		if (LegacyLight || fogPushed || camera != Camera.main || !GameBootstrap.World || GameRoot.InMenu || DayNight.Thermal || EndgameCinematic.Active || camera.cullingMask == 0)
+		if (LegacyLight || fogPushed || camera != Camera.main || !GameBootstrap.World || GameRoot.InMenu || DayNight.Thermal || (bool)DeathTrain.Active || EndgameCinematic.Active || camera.cullingMask == 0)
 		{
 			return;
 		}
@@ -527,7 +540,8 @@ public sealed class FieldCinematography : MonoBehaviour
 		{
 			return;
 		}
-		float num = (DayNight.Night01);
+		float num = (DeathTrain.Active ? DeathTrain.Active.NightFactor : DayNight.Night01);
+		if (!DeathTrain.Active)
 		{
 			FieldForest.LightFoliage(num);
 			FieldCivilMaterials.LightGrass(num);
@@ -556,7 +570,7 @@ public sealed class FieldCinematography : MonoBehaviour
 	{
 		if ((bool)probe)
 		{
-			float num = (DayNight.Night01);
+			float num = (DeathTrain.Active ? DeathTrain.Active.NightFactor : DayNight.Night01);
 			if (environmentProbe != probe)
 			{
 				environmentProbe = probe;
@@ -587,7 +601,7 @@ public sealed class FieldCinematography : MonoBehaviour
 
 	private void UpdateLocalProbe(Camera camera)
 	{
-		if (LegacyLight || EngineerGraphics.Reflections || !camera || !GameBootstrap.World || GameRoot.InMenu || DayNight.Thermal || EndgameCinematic.Active)
+		if (LegacyLight || EngineerGraphics.Reflections || !camera || !GameBootstrap.World || GameRoot.InMenu || DayNight.Thermal || (bool)DeathTrain.Active || EndgameCinematic.Active)
 		{
 			if ((bool)localProbe)
 			{
@@ -648,17 +662,17 @@ public sealed class FieldCinematography : MonoBehaviour
 		Camera main = Camera.main;
 		Align(main);
 		UpdateLocalProbe(main);
-		
+		FieldTrainForest.Update();
 	}
 
 	private void OnGUI()
 	{
-		
+		FieldTrainForest.Label();
 	}
 
 	private void OnDestroy()
 	{
-		
+		FieldTrainForest.Clear();
 		ClearLocalProbe();
 		ShapeSun(null, visible: false);
 		if ((bool)mesh)

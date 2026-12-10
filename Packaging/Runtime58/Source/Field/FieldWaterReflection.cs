@@ -214,7 +214,7 @@ public sealed class FieldWaterReflection : MonoBehaviour
 		{
 			return;
 		}
-		if (!source || GameRoot.InMenu || !GameRoot.IsPlaying || DayNight.Thermal || source.transform.position.y < level + 0.1f || water.bounds.SqrDistance(source.transform.position) > 3600f)
+		if (!source || GameRoot.InMenu || !GameRoot.IsPlaying || DayNight.Thermal || (bool)DeathTrain.Active || source.transform.position.y < level + 0.1f || water.bounds.SqrDistance(source.transform.position) > 3600f)
 		{
 			overlay.enabled = false;
 			if ((bool)glint)

@@ -44,7 +44,7 @@ public sealed class EngineerReflections : MonoBehaviour
 	{
 		probe.enabled = EngineerGraphics.Reflections;
 		float num = ((GameBootstrap.SunLight != null) ? GameBootstrap.SunLight.intensity : 0f);
-		float num2 = (0f);
+		float num2 = ((DeathTrain.Active != null) ? DeathTrain.Active.NightFactor : 0f);
 		bool flag = Mathf.Abs(num - capturedLight) > 0.12f || Mathf.Abs(num2 - capturedNight) > 0.15f || (Vector3.Distance(base.transform.position, capturedPosition) > 160f && Time.unscaledTime - lastRefresh > 5f);
 		if (!busy && (!Ready || resolution != size || flag))
 		{
@@ -69,8 +69,8 @@ public sealed class EngineerReflections : MonoBehaviour
 		capture.aspect = 1f;
 		capture.nearClipPlane = 0.2f;
 		capture.farClipPlane = 200f;
-		capture.clearFlags = (CameraClearFlags.Skybox);
-		capture.backgroundColor = (RenderSettings.ambientSkyColor);
+		capture.clearFlags = ((!(DeathTrain.Active != null)) ? CameraClearFlags.Skybox : CameraClearFlags.Color);
+		capture.backgroundColor = ((DeathTrain.Active != null) ? RenderSettings.fogColor : RenderSettings.ambientSkyColor);
 		RenderTexture target = new RenderTexture(size, size, 24, RenderTextureFormat.ARGB32);
 		target.Create();
 		captureTarget = target;

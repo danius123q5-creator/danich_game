@@ -14,7 +14,7 @@ public static class FieldDefeat
 
 	public static bool Active()
 	{
-		if (GameRoot.BaseLost && !GameRoot.InMenu && !GameRoot.Sandbox && !GameRoot.Infinite && !GameRoot.IsZvZ && !GameRoot.IsPvp)
+		if (GameRoot.BaseLost && !GameRoot.InMenu && !GameRoot.Sandbox && !GameRoot.Infinite && !GameRoot.IsZvZ && !GameRoot.IsPvp && !DeathTrain.Active)
 		{
 			return !EndgameCinematic.Active;
 		}

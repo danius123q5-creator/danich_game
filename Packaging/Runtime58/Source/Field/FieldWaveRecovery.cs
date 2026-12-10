@@ -39,7 +39,7 @@ public sealed class FieldWaveRecovery : MonoBehaviour
 
 	public static void Tick(GameManager game)
 	{
-		if (!game.IsPrep && (game.zombiesToSpawn <= 0 || Zombie.All.Count >= game.MaxAlive) && Zombie.All.Count != 0)
+		if (!game.IsPrep && (game.zombiesToSpawn <= 0 || Zombie.All.Count >= game.MaxAlive) && !DeathTrain.Active && Zombie.All.Count != 0)
 		{
 			(game.GetComponent<FieldWaveRecovery>() ?? game.gameObject.AddComponent<FieldWaveRecovery>()).Sample(game, Time.time);
 		}

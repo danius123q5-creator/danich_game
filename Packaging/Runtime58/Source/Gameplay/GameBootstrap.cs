@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -386,7 +386,10 @@ public static partial class GameBootstrap
 		{
 			TravelerMode.Active.ReleaseWorld();
 		}
-		{}
+		if (DeathTrain.Active != null)
+		{
+			DeathTrain.Active.GetComponent<TrainCanyon>()?.DetachWorldCollision();
+		}
 		if (World != null)
 		{
 			UnityEngine.Object.Destroy(World.gameObject);

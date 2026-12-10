@@ -66,7 +66,7 @@ public sealed class FieldContextHints : MonoBehaviour
 		{
 			return;
 		}
-		bool flag = false;
+		bool flag = DeathTrain.Active;
 		string text;
 		string text2;
 		if (!moved && elapsed < 6f)

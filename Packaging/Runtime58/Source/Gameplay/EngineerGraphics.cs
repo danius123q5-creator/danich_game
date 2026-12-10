@@ -182,7 +182,10 @@ public sealed class EngineerGraphics : MonoBehaviour
 				gameObject.transform.position = (GameBootstrap.HasBaseSpawn ? (GameBootstrap.BaseSpawn + Vector3.up * 3f) : (Vector3.up * 4f));
 				probe = gameObject.AddComponent<EngineerReflections>();
 			}
-			{}
+			if (DeathTrain.Active != null)
+			{
+				probe.transform.position = DeathTrain.Active.Consist.position + Vector3.up * 4f;
+			}
 			probe.gameObject.SetActive(value: true);
 			FieldCinematography.RefreshEnvironmentProbe(probe, ReflectionSize);
 		}

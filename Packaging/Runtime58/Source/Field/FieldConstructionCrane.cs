@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -165,7 +165,7 @@ public sealed class FieldConstructionCrane : MonoBehaviour
 
 	public static GameObject Decorate(GameObject root)
 	{
-		if (!root)
+		if (!root || (bool)DeathTrain.Active)
 		{
 			return root;
 		}
@@ -376,7 +376,7 @@ public sealed class FieldConstructionCrane : MonoBehaviour
 
 	private void Update()
 	{
-		if (!owner || !owner.Building)
+		if (!owner || !owner.Building || (bool)DeathTrain.Active)
 		{
 			Release();
 			UnityEngine.Object.Destroy(this);

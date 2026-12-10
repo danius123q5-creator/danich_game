@@ -266,7 +266,16 @@ public static class Effects
 		}
 	}
 
-
+	public static void HeavyRailExplosion(Vector3 position)
+	{
+		Explosion(position);
+		Fireball(position + Vector3.up * 0.8f, 8.2f);
+		Vector3 position2 = position + Vector3.up * 0.28f;
+		GameObject gameObject = new GameObject("460 mm blast wave");
+		gameObject.transform.SetParent(GameBootstrap.World);
+		gameObject.transform.position = position2;
+		gameObject.AddComponent<HeavyRailBlastWave>();
+	}
 
 	public static void FlashLight(Vector3 pos, float intensity = 6f, float range = 22f, Color? color = null)
 	{

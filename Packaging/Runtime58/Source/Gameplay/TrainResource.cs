@@ -1,0 +1,27 @@
+public enum TrainResource
+{
+	Metal,
+	Copper,
+	Wire,
+	Battery,
+	Charger,
+	SolarPanel,
+	Generator,
+	FuelCan,
+	Fuel,
+	Water,
+	Food,
+	Medicine,
+	Ammo762,
+	Ammo127,
+	Ammo20,
+	Ammo37,
+	Ammo57,
+	Ammo75,
+	Ammo90,
+	Ammo105,
+	Ammo120,
+	Ammo152,
+	Ammo460,
+	Dynamite
+}

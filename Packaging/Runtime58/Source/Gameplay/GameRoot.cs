@@ -471,7 +471,7 @@ public partial class GameRoot : MonoBehaviour
 
 	private bool showLocalModes;
 
-	private static readonly string[] achievementPrefixes = new string[] { "base-" };
+	private static readonly string[] achievementPrefixes = new string[2] { "base-", "train-" };
 
 	private bool inAchievements;
 
@@ -617,7 +617,22 @@ public partial class GameRoot : MonoBehaviour
 
 	public void StartDeathTrain()
 	{
-
+		splashActive = false;
+		inModes = (inNewGame = (inSettings = (inSaves = false)));
+		IsTutorial = (IsZvZ = (Hardcore = (Infinite = (Sandbox = (ModTest = false)))));
+		CurrentMode = Mode.Offline;
+		if (menuCam != null)
+		{
+			menuCam.gameObject.SetActive(value: false);
+		}
+		GameBootstrap.DestroyWorld();
+		CustomMapRuntime.Document = null;
+		GameBootstrap.World = new GameObject("DeathTrainWorld").transform;
+		GameBootstrap.World.gameObject.AddComponent<DeathTrain>().Build();
+		State = GState.Playing;
+		Time.timeScale = 1f;
+		FreeCursor(free: false);
+		Achievements.Unlock("train-start");
 	}
 
 	private bool StartTrainPreview()
@@ -2019,6 +2034,9 @@ public partial class GameRoot : MonoBehaviour
 			inDifficulty = true;
 			return;
 		case 4:
+			ShowModeLoad(StartDeathTrain);
+			return;
+		case 6:
 			ShowModeLoad(() => CivilUtilitySandbox.Start());
 			return;
 		case 5:
@@ -2080,17 +2098,19 @@ public partial class GameRoot : MonoBehaviour
 			wordWrap = true
 		};
 		gUIStyle2.normal.textColor = new Color(0.73f, 0.72f, 0.65f);
-		string[] array = new string[3]
+		string[] array = new string[4]
 		{
 			Lang.T("Оборона", "Defense"),
 			Lang.T("Песочница", "Sandbox"),
-			Lang.T("Тест нод (моды)", "Node test (mods)")
+			Lang.T("Тест нод (моды)", "Node test (mods)"),
+			Lang.T("Поезд смерти", "Death Train")
 		};
-		string[] array2 = new string[3]
+		string[] array2 = new string[4]
 		{
 			Lang.T("Оборона базы · выбор сложности", "Base defense · choose difficulty"),
 			Lang.T("Свободная стройка · волны по J", "Free construction · press J for waves"),
-			Lang.T("Проверка модов · события F5–F12", "Test mods · F5–F12 events")
+			Lang.T("Проверка модов · события F5–F12", "Test mods · F5–F12 events"),
+			Lang.T("Девять биомов · 10 дней и 10 волн", "Nine biomes · 10 days and 10 waves")
 		};
 		bool flag = GUI.enabled;
 		GUI.enabled = flag && modeExitAt < 0f && num > 0.25f;
@@ -2879,7 +2899,7 @@ public partial class GameRoot : MonoBehaviour
 
 	private IEnumerator ValidateModePaths(string folder)
 	{
-		string[] names = new string[] { "Песочница", "Тест нод (моды)" };
+		string[] names = new string[3] { "Песочница", "Тест нод (моды)", "Поезд смерти" };
 		for (int i = 0; i < names.Length; i++)
 		{
 			yield return ReviewGesture("Новая игра");
@@ -2888,7 +2908,7 @@ public partial class GameRoot : MonoBehaviour
 			yield return ReviewGesture(names[i], i == 1);
 			yield return new WaitForSecondsRealtime(0.45f);
 			EngineerRequire(State == GState.Playing, "animated mode selection starts " + names[i]);
-			EngineerRequire(Sandbox && ModTest == (i == 1), "selected mode flags agree with actual scene " + names[i]);
+			EngineerRequire((i == 2) ? (DeathTrain.Active != null) : (Sandbox && ModTest == (i == 1)), "selected mode flags agree with actual scene " + names[i]);
 			yield return Shot52(Path.Combine(folder, "mode-playing-" + i + ".png"));
 			State = GState.Paused;
 			Time.timeScale = 0f;
@@ -3147,8 +3167,16 @@ public partial class GameRoot : MonoBehaviour
 			{
 				return;
 			}
-			{}
-			{}
+			if (State == GState.Playing && DeathTrain.Active != null && DeathTrain.Active.ConstructionPending && !DeathTrain.Active.InventoryOpen && SharedGameInput.PauseDown)
+			{
+				DeathTrain.Active.CancelConstruction();
+				return;
+			}
+			if (State == GState.Playing && DeathTrain.Active != null && DeathTrain.Active.InventoryOpen && SharedGameInput.PauseDown)
+			{
+				DeathTrain.Active.CloseInventory();
+				return;
+			}
 			if (CustomMapRuntime.Document != null && Input.GetKeyDown(KeyCode.F6))
 			{
 				OpenMapEditor();
@@ -3454,7 +3482,11 @@ public partial class GameRoot : MonoBehaviour
 			TravelerMode.Active.SaveRun();
 			return;
 		}
-		{}
+		if (DeathTrain.Active != null)
+		{
+			DeathTrain.Active.SaveRun();
+			return;
+		}
 		try
 		{
 			instance.Save();
@@ -3476,7 +3508,11 @@ public partial class GameRoot : MonoBehaviour
 			TravelerMode.Active.SaveRun();
 			return;
 		}
-		{}
+		if (DeathTrain.Active != null)
+		{
+			DeathTrain.Active.SaveRun();
+			return;
+		}
 		GameManager gameManager = UnityEngine.Object.FindFirstObjectByType<GameManager>();
 		PlayerController playerController = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
 		if (!(gameManager == null) && !(playerController == null))
@@ -3510,7 +3546,29 @@ public partial class GameRoot : MonoBehaviour
 			TravelerMode.Active.SaveRun();
 			yield break;
 		}
-		{}
+		if (DeathTrain.Active != null)
+		{
+			try
+			{
+				DeathTrain.Active.SaveRun(manualTrain);
+				if (manualTrain)
+				{
+					saveMessage = Lang.T("Сохранено ✓", "Saved ✓");
+					saveFlash = Time.unscaledTime;
+				}
+				yield break;
+			}
+			catch (Exception exception)
+			{
+				UnityEngine.Debug.LogException(exception);
+				if (manualTrain)
+				{
+					saveMessage = Lang.T("Сохранить не удалось", "Save failed");
+					saveFlash = Time.unscaledTime;
+				}
+				yield break;
+			}
+		}
 		yield return new WaitForEndOfFrame();
 		byte[] pngBytes = null;
 		try
@@ -3959,7 +4017,7 @@ public partial class GameRoot : MonoBehaviour
 		}
 		GUI.enabled = true;
 		num4 += num5;
-		if ((ResumeRouting.TravelerLast) && ResumeRouting.HasOrdinary)
+		if ((ResumeRouting.TrainLast || ResumeRouting.TravelerLast) && ResumeRouting.HasOrdinary)
 		{
 			if (EngineerUI.Button(new Rect(num, num4, num2, 30f), "Обычное сохранение · Оборона", new GUIStyle(gUIStyle2)
 			{
@@ -4236,6 +4294,11 @@ public partial class GameRoot : MonoBehaviour
 		{
 			if (EngineerUI.Button(new Rect(x, num4, num3, height), Lang.T("Сохранить игру", "Save game"), style2))
 			{
+				if (DeathTrain.Active != null)
+				{
+					StartCoroutine(CaptureAndAutosave(manualTrain: true));
+				}
+				else
 				{
 					StartCoroutine(CaptureAndAutosave());
 					saveMessage = Lang.T("Сохранено ✓", "Saved ✓");
@@ -4874,7 +4937,7 @@ public partial class GameRoot : MonoBehaviour
 
 	public void ContinueFromMain(bool ordinary = false)
 	{
-		if (!ordinary && (ResumeRouting.TravelerLast || (!ResumeRouting.HasOrdinary && 0 == 0 && TravelerMode.HasSavedRun)))
+		if (!ordinary && (ResumeRouting.TravelerLast || (!ResumeRouting.HasOrdinary && !DeathTrain.HasSavedRun && TravelerMode.HasSavedRun)))
 		{
 			if (!StartTraveler(resume: true))
 			{
@@ -4882,7 +4945,11 @@ public partial class GameRoot : MonoBehaviour
 			}
 			return;
 		}
-		{}
+		if (!ordinary && (ResumeRouting.TrainLast || (!ResumeRouting.HasOrdinary && DeathTrain.HasSavedRun)))
+		{
+			ShowModeLoad(() => TryStartStoredTrain());
+			return;
+		}
 		CurrentMode = Mode.Offline;
 		Hardcore = (Sandbox = (ModTest = false));
 		if (SaveSystem.ApplySlotToPrefs(ResumeRouting.OrdinarySlot) || HasSave)
@@ -5292,7 +5359,12 @@ public partial class GameRoot : MonoBehaviour
 
 	private static string AchievementPageName(int page)
 	{
-		return Lang.T("Оборона", "Defense");
+		return page switch
+		{
+			0 => Lang.T("Оборона", "Defense"), 
+			1 => Lang.T("Поезд смерти", "Death Train"), 
+			_ => Lang.T("Путешественник", "Traveler"), 
+		};
 	}
 
 	private void DrawAchievementsMenu()
@@ -5775,7 +5847,38 @@ public partial class GameRoot : MonoBehaviour
 
 	public bool TryStartStoredTrain(string path = null)
 	{
-		return false;
+		StartDeathTrain();
+		try
+		{
+			if (!DeathTrain.Active.LoadRun(path))
+			{
+				throw new IOException("Train save does not exist");
+			}
+		}
+		catch (Exception exception)
+		{
+			UnityEngine.Debug.LogException(exception);
+			Time.timeScale = 1f;
+			BaseLost = false;
+			QuitToMenu();
+			return false;
+		}
+		if (path != null)
+		{
+			try
+			{
+				DeathTrain.Active.SaveRun();
+			}
+			catch (Exception exception2)
+			{
+				UnityEngine.Debug.LogException(exception2);
+			}
+		}
+		else
+		{
+			ResumeRouting.Mark(train: true);
+		}
+		return true;
 	}
 
 	

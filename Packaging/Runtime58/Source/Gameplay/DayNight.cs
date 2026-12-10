@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -83,7 +83,17 @@ public partial class DayNight : MonoBehaviour
 
 	private void Update()
 	{
-		{}
+		if (DeathTrain.Active != null)
+		{
+			Night01 = DeathTrain.Active.NightFactor;
+			world = GameBootstrap.World;
+			captured = false;
+			if (Thermal)
+			{
+				SetThermal(on: false);
+			}
+			return;
+		}
 		if (GameBootstrap.World == null)
 		{
 			if (world != null)
@@ -178,7 +188,7 @@ public partial class DayNight : MonoBehaviour
 			captured = false;
 			return;
 		}
-		bool flag = !GameRoot.Sandbox && !GameRoot.ModTest && !GameRoot.IsTutorial && !GameRoot.IsZvZ && !GameRoot.IsPvp && TravelerMode.Active == null;
+		bool flag = !GameRoot.Sandbox && !GameRoot.ModTest && !GameRoot.IsTutorial && !GameRoot.IsZvZ && !GameRoot.IsPvp && DeathTrain.Active == null && TravelerMode.Active == null;
 		float num = Mathf.Sin(Mathf.Clamp01(n) * MathF.PI);
 		Color b = new Color(dayAmb.r * ((!flag) ? 0.25f : 0.1f) + ((!flag) ? 0.015f : 0.012f), dayAmb.g * ((!flag) ? 0.27f : 0.12f) + ((!flag) ? 0.02f : 0.018f), dayAmb.b * ((!flag) ? 0.33f : 0.18f) + ((!flag) ? 0.05f : 0.038f));
 		Quaternion rotation = ((n < 0.5f) ? Quaternion.Slerp(dayRot, DuskRot, n * 2f) : Quaternion.Slerp(DuskRot, MoonRot, (n - 0.5f) * 2f));

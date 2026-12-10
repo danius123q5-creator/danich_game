@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,7 +18,7 @@ public static class FuelGridCheck
     }
     public static IEnumerator Guard(Action<bool> start) {
         var exchange=OnlineProtocol.Argument("-coop-scene-check");
-        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-dismantle-check") >= 0
+        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-train-release-check") >= 0 ? CheckTrain() : Array.IndexOf(Environment.GetCommandLineArgs(), "-dismantle-check") >= 0
             ? CheckDismantle(start) : Array.IndexOf(Environment.GetCommandLineArgs(), "-structure-check") >= 0
             ? CheckStructure(start) : Array.IndexOf(Environment.GetCommandLineArgs(), "-destruction-check") >= 0
             ? CheckDestruction(start) : exchange == null ? Run(start) : CoopSceneCheck.Run(start,exchange);
@@ -30,6 +30,36 @@ public static class FuelGridCheck
             yield return steps.Current;
         }
         Debug.Log("FUEL-CHECK COMPLETE"); Application.Quit(0);
+    }
+    static IEnumerator CheckTrain() {
+        var root = GameRoot.Instance;
+        root.SendMessage("LeaveModeSelection", 4);
+        root.SendMessage("ExecuteModeSelection");
+        while (root.LoadingWorld) yield return null;
+        yield return null;
+        var train = DeathTrain.Active;
+        Check(GameRoot.IsPlaying && train && train.Player && train.Wagons.Count == 4, "operation starts the player on the four-car train");
+        Check(DeathTrain.ResistanceGateZ == 85000f, "route ends at the 85 km bastion");
+        train.SetBrake(false);
+        float start = train.Distance;
+        yield return new WaitForSeconds(2);
+        Check(train.Speed > 0 && train.Distance > start, "traction moves the consist");
+        train.SaveRun(true);
+        var snapshot = TrainSaveArchive.List().Single(e => !e.Auto);
+        float saved = train.Distance;
+        Check(ResumeRouting.TrainLast && snapshot.Readable, "train manual snapshot and continue route");
+        root.ExitToMenu();
+        yield return null;
+        root.ContinueFromMain();
+        while (root.LoadingWorld) yield return null;
+        train = DeathTrain.Active;
+        Check(train && train.Wagons.Count == 4 && Mathf.Abs(train.Distance - saved) < 2, "continue restores position and consist");
+        float resumed = train.Distance;
+        yield return new WaitForSeconds(2);
+        Check(train.Distance > resumed && train.Speed > 0, "saved traction moves the train after continue");
+        root.ExitToMenu();
+        yield return null;
+        Check(root.TryStartStoredTrain(snapshot.Path), "manual train snapshot loads");
     }
     static IEnumerator CheckDismantle(Action<bool> start) {
         GameRoot.Sandbox=true;

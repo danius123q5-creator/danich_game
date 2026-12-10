@@ -15,7 +15,7 @@ public sealed class FieldDispenserOil : MonoBehaviour
 
 	public static void Give(Dispenser dispenser, PlayerController player)
 	{
-		if (!dispenser || !player || dispenser.IsPuppet || dispenser.Building || player.IsDead)
+		if (!dispenser || !player || dispenser.IsPuppet || dispenser.Building || player.IsDead || (bool)DeathTrain.Active)
 		{
 			return;
 		}

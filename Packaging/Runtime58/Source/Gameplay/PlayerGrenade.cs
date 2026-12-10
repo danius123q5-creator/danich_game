@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 public sealed partial class PlayerGrenade : MonoBehaviour
@@ -11,7 +11,7 @@ public sealed partial class PlayerGrenade : MonoBehaviour
 
 	private float born;
 
-	
+	private DeathTrain train;
 
 	public static void Throw(Vector3 from, Vector3 direction) { CreateShared(from,direction); }
 
@@ -31,7 +31,20 @@ public sealed partial class PlayerGrenade : MonoBehaviour
 		return Launch(gameObject, direction);
 	}
 
-	
+	internal static void ThrowDynamite(Vector3 from, Vector3 direction, Vector3 inheritedVelocity, DeathTrain owner)
+	{
+		GameObject gameObject = new GameObject("Train dynamite bundle");
+		if (GameBootstrap.World != null)
+		{
+			gameObject.transform.SetParent(GameBootstrap.World);
+		}
+		gameObject.transform.SetPositionAndRotation(from, Quaternion.LookRotation(direction));
+		BuildDynamiteModel(gameObject.transform);
+		BoxCollider boxCollider = gameObject.AddComponent<BoxCollider>();
+		boxCollider.center = new Vector3(0f, 0.02f, 0.1f);
+		boxCollider.size = new Vector3(0.24f, 0.2f, 0.35f);
+		Launch(gameObject, direction, inheritedVelocity).train = owner;
+	}
 
 	internal static void BuildDynamiteModel(Transform parent)
 	{
@@ -84,7 +97,15 @@ public sealed partial class PlayerGrenade : MonoBehaviour
 	private void Explode()
 	{
 		Vector3 position = base.transform.position;
-		{}
+		if ((object)train != null)
+		{
+			if (train != null && DeathTrain.Active == train && GameRoot.IsPlaying && !train.Ending && !train.Won && !GameRoot.BaseLost)
+			{
+				ExplodeDynamite(position);
+			}
+			Object.Destroy(base.gameObject);
+			return;
+		}
 		Effects.Explosion(position, playerGrenade: true);
 		VoxelWallDamage.Blast(position, 4.5f, 110f, playerGrenade: true);
 		TravelerMode.Active?.BlastHouseStructure(position, 4.5f);
@@ -116,5 +137,32 @@ public sealed partial class PlayerGrenade : MonoBehaviour
 		Object.Destroy(base.gameObject);
 	}
 
-	
+	private void ExplodeDynamite(Vector3 position)
+	{
+		Effects.Explosion(position);
+		VoxelWallDamage.Blast(position, 7f, 145f);
+		Effects.FlashLight(position, 10f, 28f);
+		train.DamageRaiderVehicles(position, 7f, 230f);
+		foreach (Zombie item in new List<Zombie>(Zombie.All))
+		{
+			if (item == null || item.Defeated)
+			{
+				continue;
+			}
+			float num = Vector3.Distance(position, item.transform.position);
+			TrainSandSnake component = item.GetComponent<TrainSandSnake>();
+			if (component != null)
+			{
+				for (int i = 0; i < component.TurretAimPoints; i++)
+				{
+					num = Mathf.Min(num, Vector3.Distance(position, component.TurretAimPoint(i)));
+				}
+			}
+			if (num <= 7f)
+			{
+				item.TakeDamage(Mathf.Lerp(230f, 69f, num / 7f), Lang.T("Динамит", "Dynamite"));
+			}
+		}
+		Achievements.Unlock("train-dynamite");
+	}
 }

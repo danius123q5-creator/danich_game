@@ -20,7 +20,17 @@ public static class ResumeRouting
 
 	private static string PathName => Path.Combine(SaveSystem.BaseDir, "last-active-mode.json");
 
-	public static bool TrainLast => false;
+	public static bool TrainLast
+	{
+		get
+		{
+			if (Read().mode == "train")
+			{
+				return DeathTrain.HasSavedRun;
+			}
+			return false;
+		}
+	}
 
 	public static bool TravelerLast => false;
 
@@ -40,7 +50,7 @@ public static class ResumeRouting
 	{
 		get
 		{
-			if (!HasOrdinary && 0 == 0)
+			if (!HasOrdinary && !DeathTrain.HasSavedRun)
 			{
 				return TravelerMode.HasSavedRun;
 			}
@@ -54,11 +64,22 @@ public static class ResumeRouting
 	{
 		get
 		{
-			if (TravelerLast || (!HasOrdinary && 0 == 0 && TravelerMode.HasSavedRun))
+			if (TravelerLast || (!HasOrdinary && !DeathTrain.HasSavedRun && TravelerMode.HasSavedRun))
 			{
 				return "Продолжить · Путешественник";
 			}
-			
+			if (TrainLast || (!HasOrdinary && DeathTrain.HasSavedRun))
+			{
+				try
+				{
+					DeathTrainSave deathTrainSave = JsonUtility.FromJson<DeathTrainSave>(File.ReadAllText(TrainSaveArchive.AutosavePath));
+					return "Продолжить · Поезд смерти · день " + Mathf.Clamp((int)(deathTrainSave.elapsed / 720.0) + 1, 1, 10);
+				}
+				catch
+				{
+					return "Продолжить · Поезд смерти";
+				}
+			}
 			if (!HasOrdinary)
 			{
 				return "Продолжить · нет сохранения";
@@ -86,7 +107,7 @@ public static class ResumeRouting
 		{
 			Debug.LogWarning("Resume route: " + ex.Message);
 		}
-		if (cache == null || cache.schema != 1 || (cache.mode != "ordinary" && cache.mode != "traveler"))
+		if (cache == null || cache.schema != 1 || (cache.mode != "train" && cache.mode != "ordinary" && cache.mode != "traveler"))
 		{
 			cache = new Route();
 			DateTime dateTime = DateTime.MinValue;
@@ -101,6 +122,12 @@ public static class ResumeRouting
 						cache.ordinarySlot = item.slot;
 					}
 				}
+			}
+			string autosavePath = TrainSaveArchive.AutosavePath;
+			if (File.Exists(autosavePath) && File.GetLastWriteTimeUtc(autosavePath) > dateTime)
+			{
+				dateTime = File.GetLastWriteTimeUtc(autosavePath);
+				cache.mode = "train";
 			}
 			string path = Path.Combine(SaveSystem.BaseDir, "traveler-run.json");
 			if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > dateTime)

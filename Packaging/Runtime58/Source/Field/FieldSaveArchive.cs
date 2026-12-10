@@ -9,7 +9,7 @@ public static class FieldSaveArchive
 	{
 		public SaveSystem.SlotInfo Defense;
 
-		
+		public TrainSaveArchive.Entry Train;
 
 		public DateTime Time;
 
@@ -17,10 +17,11 @@ public static class FieldSaveArchive
 		{
 			get
 			{
+				if (Train == null)
 				{
 					return "defense:" + Defense.slot;
 				}
-				
+				return "train:" + Train.Path;
 			}
 		}
 
@@ -28,7 +29,10 @@ public static class FieldSaveArchive
 		{
 			get
 			{
-				{}
+				if (Train != null)
+				{
+					return Train.Readable;
+				}
 				return true;
 			}
 		}
@@ -69,6 +73,14 @@ public static class FieldSaveArchive
 				});
 			}
 		}
+		foreach (TrainSaveArchive.Entry item2 in TrainSaveArchive.List())
+		{
+			list.Add(new Row
+			{
+				Train = item2,
+				Time = item2.Time
+			});
+		}
 		list.Sort(delegate(Row a, Row b)
 		{
 			int num = b.Time.CompareTo(a.Time);
@@ -79,23 +91,60 @@ public static class FieldSaveArchive
 
 	public static void Delete(Row row)
 	{
+		if (row == null)
+		{
+			throw new ArgumentNullException("row");
+		}
+		if (row.Train == null)
+		{
 			if (row.Defense.slot < 0 || row.Defense.slot >= 6)
 			{
 				throw new InvalidOperationException("invalid defense slot");
 			}
 			SaveSystem.DeleteSlot(row.Defense.slot);
 			return;
+		}
+		TrainSaveArchive.Entry train = row.Train;
+		if (train.Auto)
+		{
+			string fullPath = Path.GetFullPath(TrainSaveArchive.AutosavePath);
+			if (!string.Equals(Path.GetFullPath(train.Path), fullPath, StringComparison.OrdinalIgnoreCase))
+			{
+				throw new InvalidOperationException("invalid autosave");
+			}
+			File.Delete(fullPath);
+			return;
+		}
+		string fullPath2 = Path.GetFullPath(train.Path);
+		string b = Path.GetFullPath(TrainSaveArchive.DirectoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		if (!string.Equals(Path.GetDirectoryName(fullPath2), b, StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(fullPath2).StartsWith("train-", StringComparison.OrdinalIgnoreCase) || !fullPath2.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+		{
+			throw new InvalidOperationException("invalid archive file");
+		}
+		TrainSaveArchive.Delete(train);
 	}
 
 	public static bool Load(GameRoot root, Row row)
 	{
+		if (row.Train == null)
+		{
 			root.LoadSlot(row.Defense.slot);
 			return true;
+		}
+		if (!row.Train.Readable)
+		{
+			return false;
+		}
+		return root.TryStartStoredTrain(row.Train.Auto ? null : row.Train.Path);
 	}
 
 	private static string Label(Row row)
 	{
-		
+		if (row.Train != null)
+		{
+			TrainSaveArchive.Entry train = row.Train;
+			return Lang.T("Поезд смерти", "Death Train") + "  •  " + (train.Auto ? Lang.T("Автосохранение", "Autosave") : Lang.T("Ручное сохранение", "Manual save")) + "  •  " + Lang.T("день ", "day ") + train.Day + "  •  " + (train.Night ? Lang.T("ночь", "night") : Lang.T("день", "day")) + "  •  " + train.Distance.ToString("N0") + Lang.T(" м", " m") + ((!train.Readable) ? Lang.T("  •  файл не читается", "  •  unreadable file") : "");
+		}
 		SaveSystem.SlotInfo defense = row.Defense;
 		return Lang.T("Оборона", "Defense") + "  •  " + Lang.T("слот ", "slot ") + (defense.slot + 1) + "  •  " + Lang.T("волна ", "wave ") + defense.wave + (defense.infinite ? Lang.T("  •  бесконечный", "  •  endless") : "") + (defense.night ? Lang.T("  •  ночь", "  •  night") : "");
 	}
@@ -129,7 +178,7 @@ public static class FieldSaveArchive
 		GUI.color = new Color(0.61f, 0.79f, 0.28f);
 		GUI.Label(new Rect(num3, 32f, num, 62f), Lang.T("СОХРАНЕНИЯ", "SAVES"), style);
 		GUI.color = Color.white;
-		GUI.Label(new Rect(num3 + 12f, 98f, num - 24f, 35f), Lang.T("Сохранения - сначала новые", "Saves - newest first"), style3);
+		GUI.Label(new Rect(num3 + 12f, 98f, num - 24f, 35f), Lang.T("Все режимы · новые сохранения сверху", "All modes · newest first"), style3);
 		if (cached == null || Time.unscaledTime >= nextRefresh)
 		{
 			try

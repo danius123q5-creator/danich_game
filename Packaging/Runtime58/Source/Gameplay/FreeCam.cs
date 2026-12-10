@@ -54,7 +54,10 @@ public class FreeCam : MonoBehaviour
 
 	private void Update()
 	{
-		{}
+		if (DeathTrain.Active != null)
+		{
+			return;
+		}
 		if (Input.GetKeyDown(KeyCode.B))
 		{
 			if (Vklyuchena)

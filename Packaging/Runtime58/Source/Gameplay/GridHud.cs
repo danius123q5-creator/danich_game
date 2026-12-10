@@ -136,7 +136,7 @@ public class GridHud : MonoBehaviour
 			return;
 		}
 		bool active = PowerGrid.Active;
-		if (!active && OilStorage.All.Count == 0 && MetalStorage.All.Count == 0 && (!GameRoot.IsPlaying || GameRoot.Sandbox || GameRoot.ModTest || GameRoot.IsTutorial || GameRoot.IsZvZ || GameRoot.IsPvp || !(TravelerMode.Active == null)))
+		if (!active && OilStorage.All.Count == 0 && MetalStorage.All.Count == 0 && (!GameRoot.IsPlaying || GameRoot.Sandbox || GameRoot.ModTest || GameRoot.IsTutorial || GameRoot.IsZvZ || GameRoot.IsPvp || !(DeathTrain.Active == null) || !(TravelerMode.Active == null)))
 		{
 			return;
 		}

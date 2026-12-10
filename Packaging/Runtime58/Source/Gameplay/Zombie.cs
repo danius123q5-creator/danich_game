@@ -60,7 +60,7 @@ public partial class Zombie : MonoBehaviour
 	private CharacterController cc;
 	internal CharacterController HitBody => cc;
 
-	
+	internal TrainThreat TrainAttacker;
 
 	internal bool ClimbingTrain;
 
@@ -468,9 +468,15 @@ public partial class Zombie : MonoBehaviour
 			{
 				Dispenser dispenser = (Siege ? BaseSiege.Core() : null);
 				Vector3 vector2 = ((dispenser != null) ? dispenser.transform.position : NearestPlayerPos());
-				{}
-				
-				{}
+				if (TrainAttacker != null)
+				{
+					vector2 = TrainAttacker.ApproachTarget(vector2);
+				}
+				TrainStationGuard component = GetComponent<TrainStationGuard>();
+				if (component != null && component.ReturningHome)
+				{
+					vector2 = component.Home;
+				}
 				Vector3 vector3 = MapLandscape.NavigationTarget(base.transform.position, vector2);
 				Vector3 vector4 = vector3 - base.transform.position;
 				vector4.y = 0f;
@@ -904,8 +910,14 @@ public partial class Zombie : MonoBehaviour
 			{
 				Achievements.DefenseAward("base-fire");
 			}
-			{}
-			{}
+			if (trainSerpent && TryGetComponent<TrainSandSnake>(out var component) && component.IsAttached)
+			{
+				Achievements.Unlock("train-repel");
+			}
+			if (TryGetComponent<TrainStationGuard>(out var component2) && component2.Owner != null)
+			{
+				component2.Owner.RecordStationGuardDefeat(this);
+			}
 			if (kind == Kind.Bloater)
 			{
 				GasBurst();
@@ -927,7 +939,10 @@ public partial class Zombie : MonoBehaviour
 			{
 				GameManager.Instance.OnZombieKilled(player);
 			}
-			else {}
+			else if (by != "Солнце" && DeathTrain.Active != null && DeathTrain.Active.Player != null)
+			{
+				DeathTrain.Active.Player.Score++;
+			}
 			Object.Destroy(base.gameObject);
 		}
 	}

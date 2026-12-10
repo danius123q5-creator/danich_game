@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using EngineerDefense.CivilUtilities;
 using UnityEngine;
@@ -663,8 +663,11 @@ public partial class PlayerController : MonoBehaviour
 	{
 		if (!FieldLoad.Active)
 		{
-			
-			{}
+			DeathTrain active = DeathTrain.Active;
+			if (!(active == null) && active.RiderOnBoard && !(active.Player != this) && GameRoot.IsPlaying && !active.Ending && !active.Won && movementFrame != Time.frameCount && !(cc == null) && cc.enabled)
+			{
+				cc.Move(Vector3.down * Mathf.Max(0.01f, Time.deltaTime));
+			}
 		}
 	}
 
@@ -779,7 +782,7 @@ public partial class PlayerController : MonoBehaviour
 		playerBody.transform.SetParent(base.transform, worldPositionStays: false);
 		playerBody.transform.localScale = new Vector3(0.8f, 0.9f, 0.8f);
 		UnityEngine.Object.Destroy(playerBody.GetComponent<Collider>());
-		GameBootstrap.SetColor(playerBody, new Color(0.3f, 0.5f, 0.9f));
+		GameBootstrap.SetColor(playerBody, (DeathTrain.Active != null) ? new Color(0.23f, 0.26f, 0.19f) : new Color(0.3f, 0.5f, 0.9f));
 		GameObject gameObject = new GameObject("PlayerCamera");
 		gameObject.tag = "MainCamera";
 		gameObject.transform.SetParent(base.transform, worldPositionStays: false);
@@ -832,7 +835,7 @@ public partial class PlayerController : MonoBehaviour
 		}
 		else
 		{
-			if ((EngineerUIReview.FreezePlayer && OnlineProtocol.Argument("-ui-test") != null))
+			if ((EngineerUIReview.FreezePlayer && OnlineProtocol.Argument("-ui-test") != null) || (DeathTrain.Active != null && (DeathTrain.Active.InventoryOpen || DeathTrain.Active.Ending || DeathTrain.Active.Won)))
 			{
 				return;
 			}
@@ -914,7 +917,7 @@ public partial class PlayerController : MonoBehaviour
 				RideZip();
 				return;
 			}
-			bool flag = SharedGameInput.ConstructionHeld;
+			bool flag = DeathTrain.Active == null && SharedGameInput.ConstructionHeld;
 			if (flag != buildMenuOpen)
 			{
 				buildMenuOpen = flag;
@@ -938,7 +941,7 @@ public partial class PlayerController : MonoBehaviour
 				SetAimed(null);
 				return;
 			}
-			if (Input.GetKeyDown(KeyCode.P) && !GameRoot.IsPvp)
+			if (DeathTrain.Active == null && Input.GetKeyDown(KeyCode.P) && !GameRoot.IsPvp)
 			{
 				pawnMenuOpen = !pawnMenuOpen;
 				Cursor.lockState = ((!pawnMenuOpen) ? CursorLockMode.Locked : CursorLockMode.None);
@@ -988,8 +991,13 @@ public partial class PlayerController : MonoBehaviour
 			{
 				SetTopBuild(on: false);
 			}
-			
-			{}
+			DeathTrain active = DeathTrain.Active;
+			if (active != null && active.ManningCannon)
+			{
+				Look();
+				active.UpdateManualCannon(cam);
+				return;
+			}
 			if (topBuild)
 			{
 				TopBuildPan();
@@ -999,7 +1007,55 @@ public partial class PlayerController : MonoBehaviour
 				Look();
 				Move();
 			}
-			{}
+			if (active != null)
+			{
+				if (FieldConstructionInput.OwnsInput(active))
+				{
+					if (tool != Tool.Build)
+					{
+						SetTool(Tool.Build);
+					}
+					active.HandleConstructionInput(cam);
+				}
+				else if (!active.ExternalView)
+				{
+					if (active.HandleDismantleInput(cam))
+					{
+						AnimateViewmodel();
+						return;
+					}
+					float weaponWheel = SharedGameInput.WeaponWheel;
+					if (Input.GetKeyDown(KeyCode.Alpha1))
+					{
+						trainWeapon = Tool.Gun;
+					}
+					else if (Input.GetKeyDown(KeyCode.Alpha2))
+					{
+						trainWeapon = Tool.Dynamite;
+					}
+					else if (Mathf.Abs(weaponWheel) > 0.001f)
+					{
+						trainWeapon = ((trainWeapon == Tool.Gun) ? Tool.Dynamite : Tool.Gun);
+					}
+					if (tool != trainWeapon)
+					{
+						SetTool(trainWeapon);
+					}
+					if (tool == Tool.Dynamite)
+					{
+						if (Input.GetMouseButtonDown(0))
+						{
+							ThrowTrainDynamite(active);
+						}
+					}
+					else if (Input.GetMouseButton(0))
+					{
+						FireGun();
+					}
+				}
+				AnimateViewmodel();
+				return;
+			}
 			if (Disarmed)
 			{
 				if (viewmodel != null && viewmodel.activeSelf)
@@ -1258,7 +1314,11 @@ public partial class PlayerController : MonoBehaviour
 		}
 		float num2 = SharedGameInput.Horizontal;
 		float num3 = SharedGameInput.Vertical;
-		{}
+		if (DeathTrain.Active != null && DeathTrain.Active.Driving)
+		{
+			num2 = 0f;
+			num3 = 0f;
+		}
 		if (Input.GetKey(KeyCode.LeftArrow))
 		{
 			num2 += 1f;
@@ -1529,13 +1589,21 @@ public partial class PlayerController : MonoBehaviour
 		{
 			return;
 		}
-		{}
+		if (DeathTrain.Active != null && !DeathTrain.Active.ConsumeAmmo(1))
+		{
+			nextShot = Time.time + 0.3f;
+			Toast("Нет патронов 7.62 мм");
+			return;
+		}
 		nextShot = Time.time + gunStats.rate * 0.55f / Mathf.Max(0.1f, PlayerUpgrades.FireRateMult);
 		Vector3 position = cam.transform.position;
 		Vector3 b = position + cam.transform.forward * 150f;
 		RaycastHit best;
 		bool flag = RaycastNoSelf(150f, out best);
-		{}
+		if (DeathTrain.Active != null)
+		{
+			DeathTrain.Active.RecordMoonShot(position, cam.transform.forward, flag ? best.distance : float.PositiveInfinity);
+		}
 		if (flag)
 		{
 			b = best.point;
@@ -1547,8 +1615,11 @@ public partial class PlayerController : MonoBehaviour
 			}
 			else
 			{
-				
-				{}
+				TrainRaiderVehicle componentInParent2 = best.collider.GetComponentInParent<TrainRaiderVehicle>();
+				if (componentInParent2 != null)
+				{
+					componentInParent2.TakeDamage(gunStats.dmg);
+				}
 				Buildable componentInParent3 = best.collider.GetComponentInParent<Buildable>();
 				if (VoxelWallDamage.Supports(componentInParent3))
 				{
@@ -1602,6 +1673,12 @@ public partial class PlayerController : MonoBehaviour
 	{
 		if (!(Time.time < nextShot))
 		{
+			if (DeathTrain.Active != null && !DeathTrain.Active.ConsumeAmmo(1))
+			{
+				nextShot = Time.time + 0.3f;
+				Toast("Нет патронов 7.62 мм");
+			}
+			else
 			{
 				nextShot = Time.time + 0.65f;
 				PlayerGrenade.Throw(cam.transform.position + cam.transform.forward * 0.75f + Vector3.down * 0.12f, cam.transform.forward);
@@ -1609,7 +1686,23 @@ public partial class PlayerController : MonoBehaviour
 		}
 	}
 
-	
+	private void ThrowTrainDynamite(DeathTrain train)
+	{
+		if (!(Time.time < nextShot))
+		{
+			nextShot = Time.time + 0.65f;
+			Transform transform = cam.transform;
+			Vector3 origin = transform.position + transform.forward * 0.8f + Vector3.down * 0.1f;
+			if (train.TryThrowDynamite(origin, transform.forward))
+			{
+				gunRecoil = 1f;
+			}
+			else if (train.Resource(TrainResource.Dynamite) == 0)
+			{
+				Toast(Lang.T("Нет динамита", "No dynamite"));
+			}
+		}
+	}
 
 	public void AddAmmo(int n)
 	{
@@ -1618,7 +1711,12 @@ public partial class PlayerController : MonoBehaviour
 
 	public void AddMetal(int delta)
 	{
-		
+		DeathTrain active = DeathTrain.Active;
+		if (active != null && active.Player == this)
+		{
+			delta = active.AddTrainMetal(delta);
+		}
+		else
 		{
 			Metal = Mathf.Clamp((int)System.Math.Min(int.MaxValue,(long)Metal + delta), 0, MetalMax);
 		}
@@ -2837,7 +2935,12 @@ public partial class PlayerController : MonoBehaviour
 		{
 			return;
 		}
-		{}
+		if (DeathTrain.Active != null && !DeathTrain.Active.ConsumeAmmo(1))
+		{
+			nextShot = Time.time + 0.3f;
+			Toast("Нет патронов 7.62 мм");
+			return;
+		}
 		nextShot = Time.time + 0.2f;
 		if (RaycastNoSelf(5f, out var best) && best.collider is MeshCollider)
 		{
@@ -2856,7 +2959,12 @@ public partial class PlayerController : MonoBehaviour
 		{
 			return;
 		}
-		{}
+		if (DeathTrain.Active != null && !DeathTrain.Active.ConsumeAmmo(1))
+		{
+			nextShot = Time.time + 0.3f;
+			Toast("Нет патронов 7.62 мм");
+			return;
+		}
 		nextShot = Time.time + 0.45f;
 		if (!RaycastNoSelf(3.5f, out var best))
 		{
@@ -3778,7 +3886,7 @@ public partial class PlayerController : MonoBehaviour
 
 	private void OnGUIBody()
 	{
-		if ((TravelerMode.Active != null && TravelerMode.Active.Player == this) || (GameRoot.Instance != null && GameRoot.Instance.LoadingWorld))
+		if ((TravelerMode.Active != null && TravelerMode.Active.Player == this) || (GameRoot.Instance != null && GameRoot.Instance.LoadingWorld) || (DeathTrain.Active != null && (DeathTrain.Active.Ending || DeathTrain.Active.Won || DeathTrain.Active.InventoryOpen || GameRoot.BaseLost)))
 		{
 			return;
 		}
@@ -3807,7 +3915,7 @@ public partial class PlayerController : MonoBehaviour
 			GUI.color = Color.white;
 		}
 		float crosshair = UISettings.Crosshair;
-		if (crosshair > 0.01f)
+		if (crosshair > 0.01f && (DeathTrain.Active == null || !DeathTrain.Active.ExternalView))
 		{
 			GUI.color = Color.white;
 			GUI.DrawTexture(new Rect(num - 14f * crosshair, num2 - 2f * crosshair, 28f * crosshair, 4f * crosshair), Texture2D.whiteTexture);
@@ -3876,7 +3984,7 @@ public partial class PlayerController : MonoBehaviour
 		{
 			DrawAllyPawns();
 		}
-		if (ShowMinimap && !buildMenuOpen && !topBuild && Event.current.type == EventType.Repaint)
+		if (ShowMinimap && DeathTrain.Active == null && !buildMenuOpen && !topBuild && Event.current.type == EventType.Repaint)
 		{
 			DrawMinimap();
 		}
@@ -3917,8 +4025,8 @@ public partial class PlayerController : MonoBehaviour
 		{
 			Panel(r3);
 			GUI.color = UISettings.Accent;
-			
-			string text4 = (Metal.ToString());
+			DeathTrain active = DeathTrain.Active;
+			string text4 = ((active != null && active.Player == this) ? $"{active.Resource(TrainResource.Metal)}/{active.MetalCapacity}" : Metal.ToString());
 			GUI.Label(new Rect(r3.x, r3.y + 2f, 340f, 36f), Lang.T("МЕТАЛЛ: " + text4, "METAL: " + text4), Ctr);
 			GUI.color = Color.white;
 		}
@@ -3941,8 +4049,8 @@ public partial class PlayerController : MonoBehaviour
 			GUI.color = Color.white;
 		}
 		string text5 = ((tool == Tool.Gun) ? Lang.T("[1] АК " + Guns[gunTier].name + "   патроны ∞", "[1] AK " + Guns[gunTier].nameEn + "   ammo ∞") : ((tool == Tool.Build && IsDragBuild(SelectedBuild)) ? Lang.T(string.Format("[2] {0} ({1} мет. + {2} нефти /звено)   клик = 1 шт   зажми ЛКМ 0.5с и веди = ряд/линия{3}   ПКМ=продать  X=снести класс  Q=меню", BName(SelectedBuild), BCost(SelectedBuild), BOil(SelectedBuild), IsPathBuild(SelectedBuild) ? "   R=повернуть ось" : ""), string.Format("[2] {0} ({1} metal + {2} oil /link)   click = 1   hold LMB 0.5s and drag = row/line{3}   RMB=sell  X=delete class  Q=menu", BName(SelectedBuild), BCost(SelectedBuild), BOil(SelectedBuild), IsPathBuild(SelectedBuild) ? "   R=rotate axis" : "")) : ((tool == Tool.Build) ? Lang.T($"[2] СТРОЙКА {BName(SelectedBuild)} ({BCost(SelectedBuild)} мет. + {BOil(SelectedBuild)} нефти)   ЛКМ=ставить  E=улучшить  ПКМ=продать  X=снести класс  Q=меню", $"[2] BUILD {BName(SelectedBuild)} ({BCost(SelectedBuild)} metal + {BOil(SelectedBuild)} oil)   LMB=place  E=upgrade  RMB=sell  X=delete class  Q=menu") : ((tool == Tool.Wrench) ? Lang.T("[3] КЛЮЧ — ближний бой + починка", "[3] WRENCH — melee + repair") : ((tool != Tool.Grenade) ? Lang.T("ЛОПАТА", "SHOVEL") : Lang.T("[4] ГРАНАТА — ЛКМ бросить · взрыв через 2,5 с", "[4] GRENADE — LMB throw · 2.5 s fuse"))))));
-		
-		text5 = ((text5 + Lang.T("     колесо=оружие   СКМ=перенести постройку   L=задания", "     wheel=weapon   MMB=move building   L=quests")));
+		DeathTrain active2 = DeathTrain.Active;
+		text5 = ((!(active2 != null)) ? (text5 + Lang.T("     колесо=оружие   СКМ=перенести постройку   L=задания", "     wheel=weapon   MMB=move building   L=quests")) : (((trainWeapon == Tool.Dynamite) ? $"[2] Пачка динамита ×{active2.Resource(TrainResource.Dynamite)} · ЛКМ бросить" : $"[1] АК‑47 · патроны 7.62: {active2.Resource(TrainResource.Ammo762)}") + "   Колесо — оружие   Q — стройка   E — взаимодействие   I — ресурсы   E у пульта · W/S — ступени · R — поворот"));
 		Rect r5 = FieldPanelControls.Place(Place(3, new Rect(8f, UI.H - 44f, UI.W - 16f, 34f)));
 		Panel(r5);
 		GUI.color = Color.white;

@@ -669,7 +669,7 @@ public sealed class FieldTerrainVegetation : MonoBehaviour
 				}
 			}
 		}
-		if (!ground || !GameBootstrap.World || GameRoot.InMenu || !GameRoot.IsPlaying || DayNight.Thermal)
+		if (!ground || !GameBootstrap.World || GameRoot.InMenu || !GameRoot.IsPlaying || (bool)DeathTrain.Active || DayNight.Thermal)
 		{
 			return;
 		}

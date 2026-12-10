@@ -63,7 +63,7 @@ public static class FieldElevatedLogistics
 
 	public static bool Allowed(PlayerController p)
 	{
-		if ((bool)p && GameRoot.IsPlaying && !PlayerController.NetClient)
+		if ((bool)p && GameRoot.IsPlaying && !DeathTrain.Active && !PlayerController.NetClient)
 		{
 			return IsLine(p.SelectedBuild);
 		}
@@ -187,7 +187,7 @@ public static class FieldElevatedLogistics
 
 	public static GameObject Decorate(GameObject go)
 	{
-		if (!go)
+		if (!go || (bool)DeathTrain.Active)
 		{
 			return go;
 		}

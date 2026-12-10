@@ -236,6 +236,17 @@ public static class FieldGameplay
 		}
 		
 		
+		if (DeathTrain.Active)
+		{
+			TrainRaiderVehicle[] array9 = UnityEngine.Object.FindObjectsByType<TrainRaiderVehicle>();
+			foreach (TrainRaiderVehicle trainRaiderVehicle in array9)
+			{
+				if (InRange(trainRaiderVehicle, point))
+				{
+					trainRaiderVehicle.TakeDamage(1200f);
+				}
+			}
+		}
 	}
 
 	private static bool InRange(Component actor, Vector3 point)
@@ -258,6 +269,7 @@ public static class FieldGameplay
 
 	public static void Death(Zombie z)
 	{
+		if (!z.GetComponent<TrainSandSnake>())
 		{
 			Transform transform = z.transform;
 			float scale = Mathf.Clamp(transform.lossyScale.y, 0.65f, 2.5f);

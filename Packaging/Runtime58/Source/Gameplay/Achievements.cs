@@ -146,6 +146,31 @@ public static class Achievements
 		new ModeAward("base-grenade-wall", "Разрушитель", "Разрушить стену ручной гранатой."),
 		new ModeAward("base-victory", "Финал", "Дойти до финальных титров обороны."),
 		new ModeAward("base-grid", "А нам ваш интернет и… не нужон", "Собрать связную сеть из пяти опор ЛЭП."),
+		new ModeAward("train-start", "Новая профессия", "Начать или продолжить «Поезд смерти»."),
+		new ModeAward("train-move", "Чух-чух!", "Тронуться с места."),
+		new ModeAward("train-stop", "Остановка", "Остановить состав у станции."),
+		new ModeAward("train-loot", "Грабёж!", "Забрать припасы со станции."),
+		new ModeAward("train-1000", "Далёкое путешествие", "Доехать до отметки 1000 м."),
+		new ModeAward("train-battery", "Электрик", "Установить аккумулятор."),
+		new ModeAward("train-turret", "Оборона", "Установить орудие или турель."),
+		new ModeAward("train-460", "Тяжёлая артиллерия", "Установить орудие калибра 460 мм."),
+		new ModeAward("train-night", "Страшно", "Встретить первую ночь на поезде."),
+		new ModeAward("train-dawn", "Пережили…", "Дождаться рассвета после ночной волны."),
+		new ModeAward("train-village", "Большой улов", "Остановиться в посёлке."),
+		new ModeAward("train-village-loot", "Большой куш", "Забрать припасы в посёлке."),
+		new ModeAward("train-clear", "Маньяк", "Убить всех зомби, охраняющих один посёлок."),
+		new ModeAward("train-speed", "Скооорость!", "Превысить 95,5 км/ч после повышения предела скорости."),
+		new ModeAward("train-flat", "Упс…", "Остаться ночью с разряженными тяговой и резервной батареями."),
+		new ModeAward("train-snake", "Абордаж!", "Пережить начало нападения змея на вагон."),
+		new ModeAward("train-repel", "Отбились…", "Уничтожить напавшего на состав змея."),
+		new ModeAward("train-solar", "Было ваше, стало моё", "Снять действующую солнечную панель на станции."),
+		new ModeAward("train-dynamite", "Взрывная игрушка", "Взорвать первую пачку динамита в «Поезде смерти»."),
+		new ModeAward("train-moon", "Вампиров призываешь?", "Десять раз выстрелить в луну в «Поезде смерти»."),
+		new ModeAward("train-deck", "Раздвигаем границы", "Установить настил, расширяющий вагон."),
+		new ModeAward("train-bridge", "Тупик", "Добраться до разрушенного моста у ущелья."),
+		new ModeAward("train-switch", "Смена курса", "Перевести стрелку объезда у разрушенного моста."),
+		new ModeAward("train-64000", "Последний километр!", "Доехать до отметки 64 000 м."),
+		new ModeAward("train-victory", "Дом, милый дом", "Доехать до бастиона и дождаться закрытия ворот."),
 		new ModeAward("base-bomb", "Уничтожитель миров", "Вызвать бомбардировщик авиаудара."),
 
 
@@ -246,7 +271,7 @@ public static class Achievements
 	{
 		get
 		{
-			if (GameManager.Instance != null && TravelerMode.Active == null && !GameRoot.IsTutorial && !GameRoot.IsZvZ && !GameRoot.IsPvp && !GameRoot.Sandbox)
+			if (GameManager.Instance != null && DeathTrain.Active == null && TravelerMode.Active == null && !GameRoot.IsTutorial && !GameRoot.IsZvZ && !GameRoot.IsPvp && !GameRoot.Sandbox)
 			{
 				return !GameRoot.ModTest;
 			}

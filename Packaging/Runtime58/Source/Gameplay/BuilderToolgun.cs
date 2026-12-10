@@ -227,7 +227,13 @@ public sealed class BuilderToolgun : MonoBehaviour
 		{
 			return;
 		}
-		{}
+		if (DeathTrain.Active != null && DeathTrain.Active.ConstructionPending)
+		{
+			TrainItem trainItem = DeathTrainCatalogue.Items[DeathTrain.Active.SelectedConstruction];
+			display.text = "TRAIN BUILD // " + (trainItem.Id + 1) + "\n" + trainItem.Name + "\nМЕТАЛЛ " + trainItem.MetalCost + "\nПРОВОДА " + trainItem.WireCost;
+			display.color = (DeathTrain.Active.CanInstall(trainItem.Id) ? Cyan : new Color(1f, 0.45f, 0.2f));
+			return;
+		}
 		int selectedBuild = me.SelectedBuild;
 		Vector2Int vector2Int = PlayerController.BuildPrice(selectedBuild);
 		bool flag = me.Metal >= vector2Int.x && me.Oil >= vector2Int.y;

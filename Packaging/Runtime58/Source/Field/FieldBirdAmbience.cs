@@ -235,7 +235,7 @@ public sealed class FieldBirdAmbience : MonoBehaviour
 	{
 		Transform world = GameBootstrap.World;
 		Camera main = Camera.main;
-		bool flag = (bool)world && GameRoot.IsPlaying && !GameRoot.InMenu && ForestMap(GameBootstrap.MapVariant);
+		bool flag = (bool)world && GameRoot.IsPlaying && !GameRoot.InMenu && !DeathTrain.Active && ForestMap(GameBootstrap.MapVariant);
 		if (!flag || !main || Time.timeScale <= 0f || AudioListener.pause || AudioListener.volume <= 0.001f || UISettings.SfxVolume <= 0.001f)
 		{
 			Silence();
