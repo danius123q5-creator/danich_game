@@ -1,4 +1,4 @@
-﻿extern alias ZombieVisuals;
+extern alias ZombieVisuals;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -7,7 +7,7 @@ using UnityEngine.Animations;
 using UnityEngine.Playables;
 using UnityEngine.Rendering;
 
-public static class Models
+public static partial class Models
 {
 	public const float ZipMastH = 6f;
 
@@ -240,65 +240,6 @@ public static class Models
 		{
 			Prim(PrimitiveType.Cube, transform, new Vector3(0f, num8, z), new Vector3(0.78f, 0.08f, 0.1f), c4);
 		}
-		return gameObject;
-	}
-
-	public static GameObject BuildOilDerrick(int level)
-	{
-		GameObject gameObject = new GameObject("OilDerrickModel");
-		Transform transform = gameObject.transform;
-		Color c = new Color(0.34f, 0.35f, 0.38f);
-		Color c2 = new Color(0.18f, 0.19f, 0.21f);
-		Color c3 = new Color(0.55f, 0.42f, 0.15f);
-		Color c4 = new Color(0.16f, 0.15f, 0.14f);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 0.25f, 0f), new Vector3(2.4f, 0.5f, 5.2f), c2);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 0.9f, -1.9f), new Vector3(1.2f, 0.9f, 1.2f), c);
-		float num = 0.2f;
-		float y = 3.15f;
-		Vector3 a = new Vector3(-0.8f, 0.45f, num + 0.55f);
-		Vector3 a2 = new Vector3(0.8f, 0.45f, num + 0.55f);
-		Vector3 vector = new Vector3(-0.8f, 0.45f, num - 0.55f);
-		Vector3 vector2 = new Vector3(0.8f, 0.45f, num - 0.55f);
-		Vector3 b = new Vector3(0f, y, num + 0.32f);
-		Vector3 b2 = new Vector3(0f, y, num - 0.32f);
-		Beam(transform, a, b, 0.2f, c);
-		Beam(transform, a2, b, 0.2f, c);
-		Beam(transform, vector, b2, 0.2f, c);
-		Beam(transform, vector2, b2, 0.2f, c);
-		Vector3 b3 = new Vector3(-0.28f, 2.55f, num + 0.42f);
-		Vector3 b4 = new Vector3(0.28f, 2.55f, num + 0.42f);
-		Vector3 b5 = new Vector3(-0.28f, 2.55f, num - 0.42f);
-		Vector3 b6 = new Vector3(0.28f, 2.55f, num - 0.42f);
-		Beam(transform, a, b4, 0.09f, c2);
-		Beam(transform, a2, b3, 0.09f, c2);
-		Beam(transform, vector, b6, 0.09f, c2);
-		Beam(transform, vector2, b5, 0.09f, c2);
-		Beam(transform, a, vector, 0.09f, c2);
-		Beam(transform, a2, vector2, 0.09f, c2);
-		Beam(transform, new Vector3(-0.42f, 1.9f, num + 0.48f), new Vector3(0.42f, 1.9f, num + 0.48f), 0.09f, c2);
-		Beam(transform, new Vector3(-0.42f, 1.9f, num - 0.48f), new Vector3(0.42f, 1.9f, num - 0.48f), 0.09f, c2);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 3.15f, 0.2f), new Vector3(0.5f, 0.34f, 0.9f), c);
-		float z = num - 0.62f;
-		Prim(PrimitiveType.Cube, transform, new Vector3(-0.3f, 1.55f, z), new Vector3(0.07f, 3f, 0.07f), c3);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0.3f, 1.55f, z), new Vector3(0.07f, 3f, 0.07f), c3);
-		for (float num2 = 0.5f; num2 < 3f; num2 += 0.45f)
-		{
-			Prim(PrimitiveType.Cube, transform, new Vector3(0f, num2, z), new Vector3(0.66f, 0.06f, 0.08f), c3);
-		}
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 2.72f, num - 0.55f), new Vector3(1.7f, 0.08f, 0.9f), c);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 3.05f, num - 0.95f), new Vector3(1.7f, 0.55f, 0.06f), c3);
-		Prim(PrimitiveType.Cube, transform, new Vector3(-0.82f, 3.05f, num - 0.55f), new Vector3(0.06f, 0.55f, 0.85f), c3);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0.82f, 3.05f, num - 0.55f), new Vector3(0.06f, 0.55f, 0.85f), c3);
-		GameObject gameObject2 = new GameObject("Beam");
-		gameObject2.transform.SetParent(transform, worldPositionStays: false);
-		gameObject2.transform.localPosition = new Vector3(0f, 3.15f, 0.2f);
-		Transform transform2 = gameObject2.transform;
-		Prim(PrimitiveType.Cube, transform2, new Vector3(0f, 0f, 0f), new Vector3(0.32f, 0.32f, 4.6f), c3);
-		Prim(PrimitiveType.Cylinder, transform2, new Vector3(0f, -0.1f, -2.1f), new Vector3(1.1f, 0.35f, 1.1f), c2, new Vector3(90f, 0f, 0f));
-		Prim(PrimitiveType.Cube, transform2, new Vector3(0f, -0.35f, 2.2f), new Vector3(0.5f, 1f, 0.7f), c3).transform.localRotation = Quaternion.Euler(25f, 0f, 0f);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 0.9f, 2.4f), new Vector3(0.4f, 1.4f, 0.4f), c2);
-		Prim(PrimitiveType.Cylinder, transform, new Vector3(-1.9f, 0.85f, 1.4f), new Vector3(1.5f, 0.85f, 1.5f), c4);
-		Prim(PrimitiveType.Cube, transform, new Vector3(-1.9f, 1.4f, 1.4f), new Vector3(1.55f, 0.12f, 1.55f), c);
 		return gameObject;
 	}
 
@@ -713,27 +654,6 @@ public static class Models
 		Prim(PrimitiveType.Cylinder, transform2, Vector3.zero, new Vector3(1f, 0.45f, 1f), c, new Vector3(90f, 0f, 0f));
 		Prim(PrimitiveType.Cylinder, transform2, new Vector3(0f, 0f, -0.5f), new Vector3(0.8f, 0.08f, 0.8f), c2, new Vector3(90f, 0f, 0f));
 		Prim(PrimitiveType.Cylinder, transform2, new Vector3(0f, 0f, 0.46f), new Vector3(0.86f, 0.03f, 0.86f), new Color(0.3f, 0.32f, 0.35f), new Vector3(90f, 0f, 0f)).name = "Lens";
-		return gameObject;
-	}
-
-	public static GameObject BuildGenerator(int level)
-	{
-		GameObject gameObject = new GameObject("GeneratorModel");
-		Transform transform = gameObject.transform;
-		Color c = new Color(0.24f, 0.25f, 0.27f);
-		Color c2 = new Color(0.8f, 0.66f, 0.16f);
-		Color c3 = new Color(0.38f, 0.39f, 0.42f);
-		Color c4 = new Color(0.55f, 0.2f, 0.12f);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 0.13f, 0f), new Vector3(2.5f, 0.26f, 1.7f), c);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 0.75f, 0f), new Vector3(2.2f, 1f, 1.4f), c2);
-		Prim(PrimitiveType.Cube, transform, new Vector3(0f, 1.3f, 0f), new Vector3(2.3f, 0.12f, 1.5f), c);
-		for (int i = -1; i <= 1; i++)
-		{
-			Prim(PrimitiveType.Cube, transform, new Vector3(1.12f, 0.75f + (float)i * 0.28f, 0f), new Vector3(0.1f, 0.16f, 1.2f), c3);
-		}
-		Prim(PrimitiveType.Cylinder, transform, new Vector3(-0.85f, 1.62f, -0.45f), new Vector3(0.22f, 0.42f, 0.22f), c3);
-		Prim(PrimitiveType.Cylinder, transform, new Vector3(-0.85f, 2.02f, -0.45f), new Vector3(0.28f, 0.06f, 0.28f), c4);
-		Prim(PrimitiveType.Cylinder, transform, new Vector3(0f, 0.62f, -0.95f), new Vector3(0.55f, 0.95f, 0.55f), c3, new Vector3(90f, 0f, 0f));
 		return gameObject;
 	}
 

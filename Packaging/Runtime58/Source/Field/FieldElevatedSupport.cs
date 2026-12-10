@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class FieldElevatedSupport : MonoBehaviour
+public sealed class FieldElevatedSupport : MonoBehaviour, IMeleeTargetSurface
 {
 	private static readonly Dictionary<Transform, Vector3> groundPositions = new Dictionary<Transform, Vector3>();
 
@@ -108,7 +108,8 @@ public sealed class FieldElevatedSupport : MonoBehaviour
 		Vector3 position = tr.position;
 		if (FieldElevatedLogistics.IsLine(t))
 		{
-			return Mathf.Abs(position.y - GameBootstrap.Hill(position.x, position.z) - FieldElevatedLogistics.Offset(t)) < 0.35f;
+			float height = position.y - GameBootstrap.Hill(position.x, position.z) + (t == 30 ? .5f : .95f);
+			return height >= UISettings.MinLineHeight - .35f && height <= UISettings.MaxLineHeight + .35f;
 		}
 		return false;
 	}
@@ -120,6 +121,21 @@ public sealed class FieldElevatedSupport : MonoBehaviour
 			return value;
 		}
 		return tr.position;
+	}
+
+	public Vector3 ClosestMeleePoint(Vector3 from)
+	{
+		Vector3 closest = transform.position;
+		if (!HasFrame || !frame.activeInHierarchy || preview) return closest;
+		foreach (Transform post in posts)
+		{
+			if (!post || !post.gameObject.activeInHierarchy) continue;
+			Vector3 local = post.InverseTransformPoint(from);
+			Vector3 point = post.TransformPoint(new Vector3(Mathf.Clamp(local.x, -.5f, .5f),
+				Mathf.Clamp(local.y, -.5f, .5f), Mathf.Clamp(local.z, -.5f, .5f)));
+			if ((point - from).sqrMagnitude < (closest - from).sqrMagnitude) closest = point;
+		}
+		return closest;
 	}
 
 	private static Material Make(string name, Color c, float metallic = 0f, float gloss = 0.12f)

@@ -16,6 +16,9 @@ public static class UISettings
 
 	public static bool RealisticDestruction = true;
 
+	public const int MinLineHeight = 3, MaxLineHeight = 12, DefaultLineHeight = 6;
+	public static int RaisedLineHeight = DefaultLineHeight;
+
 	public static void SetOldPhysics(bool enabled)
 	{
 		RealisticDestruction = !enabled;
@@ -78,6 +81,7 @@ public static class UISettings
 	public static void Load()
 	{
 		loaded = true;
+		RaisedLineHeight = Mathf.Clamp(PlayerPrefs.GetInt("raised_line_height", DefaultLineHeight), MinLineHeight, MaxLineHeight);
 		Scale = PlayerPrefs.GetFloat("ui_scale", 1f);
 		AccentIndex = PlayerPrefs.GetInt("ui_accent");
 		Crosshair = PlayerPrefs.GetFloat("ui_cross", 1f);
@@ -94,6 +98,7 @@ public static class UISettings
 
 	public static void Save()
 	{
+		PlayerPrefs.SetInt("raised_line_height", RaisedLineHeight);
 		PlayerPrefs.SetFloat("ui_scale", Scale);
 		PlayerPrefs.SetInt("ui_accent", AccentIndex);
 		PlayerPrefs.SetFloat("ui_cross", Crosshair);
@@ -110,6 +115,7 @@ public static class UISettings
 
 	public static void Reset()
 	{
+		RaisedLineHeight = DefaultLineHeight;
 		Scale = 1f;
 		AccentIndex = 0;
 		Crosshair = 1f;

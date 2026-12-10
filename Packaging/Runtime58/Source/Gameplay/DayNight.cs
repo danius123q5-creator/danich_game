@@ -12,6 +12,7 @@ public partial class DayNight : MonoBehaviour
 	private Transform world;
 
 	private float t0;
+    internal void SetArtHour(float phase) { t0 = Time.time - Period * phase; }
 
 	private Light sun;
 

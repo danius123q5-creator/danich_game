@@ -3,7 +3,7 @@ using UnityEngine.Rendering;
 
 public class PowerGenerator : Buildable
 {
-	private static readonly Vector3 Exhaust = new Vector3(-0.85f, 2.1f, -0.45f);
+	internal static readonly Vector3 Exhaust = new Vector3(.38f, 2.20f, .04f);
 
 	private float nextPuff;
 

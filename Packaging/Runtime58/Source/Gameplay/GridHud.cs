@@ -24,6 +24,8 @@ public class GridHud : MonoBehaviour
 
 	private int combat;
 
+	internal int PeakConsumerWatts { get; private set; }
+
 	private int max;
 
 	private bool over;
@@ -136,13 +138,7 @@ public class GridHud : MonoBehaviour
 			return;
 		}
 		bool active = PowerGrid.Active;
-		if (!active && OilStorage.All.Count == 0 && MetalStorage.All.Count == 0 && (!GameRoot.IsPlaying || GameRoot.Sandbox || GameRoot.ModTest || GameRoot.IsTutorial || GameRoot.IsZvZ || GameRoot.IsPvp || !(DeathTrain.Active == null) || !(TravelerMode.Active == null)))
-		{
-			return;
-		}
-		show = true;
-		_visible = true;
-		PowerGrid.Totals(out now, out idle, out combat, out max, out over, out combatShort);
+		PeakConsumerWatts = 0;
 		genCount = 0;
 		hubCount = 0;
 		foreach (Buildable item in Buildable.All)
@@ -157,8 +153,19 @@ public class GridHud : MonoBehaviour
 				{
 					hubCount++;
 				}
+				if (item.Team == GameRoot.PvpTeam && item.TryGetComponent(out PowerConsumer consumer))
+				{
+					PeakConsumerWatts += consumer.ActiveDraw;
+				}
 			}
 		}
+		if (!active && PeakConsumerWatts == 0 && OilStorage.All.Count == 0 && MetalStorage.All.Count == 0 && (!GameRoot.IsPlaying || GameRoot.Sandbox || GameRoot.ModTest || GameRoot.IsTutorial || GameRoot.IsZvZ || GameRoot.IsPvp || !(DeathTrain.Active == null) || !(TravelerMode.Active == null)))
+		{
+			return;
+		}
+		show = true;
+		_visible = true;
+		PowerGrid.Totals(out now, out idle, out combat, out max, out over, out combatShort);
 		cnt.Clear();
 		watts.Clear();
 		lost.Clear();
@@ -530,15 +537,23 @@ public class GridHud : MonoBehaviour
 		GUI.color = color3;
 		GUI.Label(position2, text2, gUIStyle2);
 		GUI.color = Color.white;
-		GUI.Label(new Rect(num3 + 12f, num4 + 8f, 216f, 32f), PowerGrid.Active ? ($"{now-PowerGrid.BilledLoss+PowerGrid.CableLoss:0.##}/{max}" + Lang.T(" Вт", " W")) : Lang.T("сети нет", "no grid"), big);
+		head.normal.textColor = Color.white;
+		GUI.Label(new Rect(num3 + 12f, num4 + 4f, 216f, 21f), Lang.T("Расход / выработка", "Draw / generation"), head);
+		GUI.Label(new Rect(num3 + 12f, num4 + 22f, 216f, 32f), PowerGrid.Active ? ($"{now-PowerGrid.BilledLoss+PowerGrid.CableLoss:0.##}/{max}" + Lang.T(" Вт", " W")) : Lang.T("сети нет", "no grid"), big);
+		small.fontSize = 15;
+		small.normal.textColor = new Color(0.8f, 0.9f, 1f);
+		GUI.Label(new Rect(num3 + 12f, num4 + 51f, 216f, 29f),
+			Lang.T($"Макс. расход базы: {PeakConsumerWatts} Вт", $"Peak base draw: {PeakConsumerWatts} W"), small);
+		GUI.Label(new Rect(num3 + 12f, num4 + 78f, 216f, 26f),
+			Lang.T($"Потери кабеля {PowerGrid.CableLoss:0.##} Вт", $"Cable loss {PowerGrid.CableLoss:0.##} W"), small);
 		PlayerController me = PlayerController.Me;
 		if (me != null)
 		{
 			float num6 = ((me.MaxHealth > 0f) ? Mathf.Clamp01(me.Health / me.MaxHealth) : 0f);
 			GUI.color = new Color(0f, 0f, 0f, 0.6f);
-			GUI.DrawTexture(new Rect(num3 + 12f, num4 + 38f, 212f, 18f), whiteTexture);
+			GUI.DrawTexture(new Rect(num3 + 12f, num4 + 110f, 212f, 18f), whiteTexture);
 			GUI.color = ((num6 > 0.35f) ? new Color(0.2f, 0.8f, 0.25f) : new Color(0.9f, 0.25f, 0.2f));
-			GUI.DrawTexture(new Rect(num3 + 12f, num4 + 38f, 212f * num6, 18f), whiteTexture);
+			GUI.DrawTexture(new Rect(num3 + 12f, num4 + 110f, 212f * num6, 18f), whiteTexture);
 			GUI.color = Color.white;
 			GUIStyle gUIStyle3 = new GUIStyle(big)
 			{
@@ -546,7 +561,7 @@ public class GridHud : MonoBehaviour
 				alignment = TextAnchor.MiddleCenter
 			};
 			gUIStyle3.normal.textColor = Color.white;
-			GUI.Label(new Rect(num3 + 12f, num4 + 38f, 212f, 18f), Lang.T($"ХП {Mathf.RoundToInt(me.Health)}/{Mathf.RoundToInt(me.MaxHealth)}", $"HP {Mathf.RoundToInt(me.Health)}/{Mathf.RoundToInt(me.MaxHealth)}"), gUIStyle3);
+			GUI.Label(new Rect(num3 + 12f, num4 + 110f, 212f, 18f), Lang.T($"ХП {Mathf.RoundToInt(me.Health)}/{Mathf.RoundToInt(me.MaxHealth)}", $"HP {Mathf.RoundToInt(me.Health)}/{Mathf.RoundToInt(me.MaxHealth)}"), gUIStyle3);
 			GUIStyle gUIStyle4 = new GUIStyle(big)
 			{
 				fontSize = 12,
@@ -554,12 +569,9 @@ public class GridHud : MonoBehaviour
 			};
 			gUIStyle4.normal.textColor = Color.white;
 			string text3 = ((me.Oil > 0) ? "#ffd95a" : "#aaaaaa");
-			GUI.Label(new Rect(num3 + 12f, num4 + 58f, 216f, 20f), Lang.T($"<color=#6fb7ff>МЕТАЛЛ {me.Metal}</color>  <color={text3}>НЕФТЬ {me.Oil}/{PlayerController.OilMax}</color>", $"<color=#6fb7ff>METAL {me.Metal}</color>  <color={text3}>OIL {me.Oil}/{PlayerController.OilMax}</color>"), gUIStyle4);
+			GUI.Label(new Rect(num3 + 12f, num4 + 134f, 216f, 20f), Lang.T($"<color=#6fb7ff>МЕТАЛЛ {me.Metal}</color>  <color={text3}>НЕФТЬ {me.Oil}/{PlayerController.OilMax}</color>", $"<color=#6fb7ff>METAL {me.Metal}</color>  <color={text3}>OIL {me.Oil}/{PlayerController.OilMax}</color>"), gUIStyle4);
+			GUI.Label(new Rect(num3 + 12f, num4 + 157f, 216f, 25f), Lang.T($"Бензин {me.Petrol}/{Petroleum.PocketMax}", $"Petrol {me.Petrol}/{Petroleum.PocketMax}"), small);
 		}
-		small.normal.textColor = new Color(0.8f, 0.9f, 1f);
-        small.fontSize=15;
-        GUI.Label(new Rect(num3+12,num4+83,216,25),Lang.T($"Бензин {me.Petrol}/{Petroleum.PocketMax}",$"Petrol {me.Petrol}/{Petroleum.PocketMax}"),small);
-        GUI.Label(new Rect(num3+12,num4+108,216,40),Lang.T($"Потери кабеля {PowerGrid.CableLoss:0.##} Вт",$"Cable loss {PowerGrid.CableLoss:0.##} W"),small);
 		head.normal.textColor = new Color(1f, 0.85f, 0.45f);
 		GUI.Label(new Rect(num3 + 240f, num4 + 58f, 294f, num2 - 64f), oilText, head);
 		head.normal.textColor = alertColor;

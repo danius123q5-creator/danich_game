@@ -1,0 +1,10 @@
+{
+  "assets_sha256": {
+    "EngineerDefense_5.8.4_Windows_x64.zip": "519c709b0519abe10aae0128e2692e9532f9d6c11d33b3ea697098b79eb3813d",
+    "SHA256SUMS_5.8.4.txt": "ee8cfad0097cef10913e7ed75abd7727e178bed6e5bd9e3268c96bc04cb38ed2",
+    "ZombieShooterLauncher.exe": "458f5e8130903dd851e90773b73b37f9d11bdad37c45f44c0c54054d35c65f88",
+    "ZombieShooterSetup_5.8.4.exe": "109953fadbcb1f701c4742c13a346f53a7203112c2f9977f4587c4be3bc35a09"
+  },
+  "base_commit": "18cf26df3a86abf00b67f8b2b0e5b91649b279ae",
+  "version": "5.8.4"
+}

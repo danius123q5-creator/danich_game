@@ -5,6 +5,11 @@ using UnityEngine;
 public class LinkGraph
 {
 	private readonly float link;
+    private readonly bool trackPaths;
+    private readonly List<List<int>> edges = new List<List<int>>();
+    private readonly List<int> previous = new List<int>();
+    private readonly Queue<int> queue = new Queue<int>();
+    public void Invalidate() { builtCount = -1; }
 
 	private readonly List<Vector3> pos = new List<Vector3>();
 
@@ -22,9 +27,10 @@ public class LinkGraph
 
 	private int builtReady = -1;
 
-	public LinkGraph(float link)
+	public LinkGraph(float link, bool trackPaths = false)
 	{
 		this.link = link;
+        this.trackPaths = trackPaths;
 	}
 
 	private long Key(int x, int z)
@@ -78,6 +84,10 @@ public class LinkGraph
 			{
 				int count = items.Count;
 				items.Add(item2);
+                    if (trackPaths) {
+                        if (edges.Count == count) edges.Add(new List<int>(3));
+                        else edges[count].Clear();
+                    }
 				pos.Add(FieldElevatedLogistics.LogicPosition(item2.transform));
 				parent.Add(count);
 				comp.Add(count);
@@ -106,7 +116,8 @@ public class LinkGraph
 					{
 						if (item3 > i && (pos[item3] - pos[i]).sqrMagnitude <= num2)
 						{
-							int num5 = Find(i);
+							if (trackPaths) { edges[i].Add(item3); edges[item3].Add(i); }
+                            int num5 = Find(i);
 							int num6 = Find(item3);
 							if (num5 != num6)
 							{
@@ -123,7 +134,52 @@ public class LinkGraph
 		}
 	}
 
-	public void CompsNear(Vector3 p, float r, HashSet<int> into)
+	    public int Closest(Vector3 point, float radius)
+    {
+        int closest = -1, reach = Mathf.CeilToInt(radius/link);
+        int x = Cx(point.x), z = Cx(point.z);
+        float best = radius*radius;
+        for (int dx=-reach; dx<=reach; dx++)
+        for (int dz=-reach; dz<=reach; dz++) {
+            if (!cells.TryGetValue(Key(x+dx,z+dz), out var cell)) continue;
+            foreach (int i in cell) {
+                float distance = (pos[i]-point).sqrMagnitude;
+                if (distance <= best) { best=distance; closest=i; }
+            }
+        }
+        return closest;
+    }
+
+    public bool Connected(int a,int b) => a>=0 && b>=0 && comp[a]==comp[b];
+
+    public void PathsFrom(int start)
+    {
+        previous.Clear(); queue.Clear();
+        for(int i=0;i<items.Count;i++) previous.Add(-1);
+        previous[start]=start;
+        queue.Enqueue(start);
+        while(queue.Count>0) {
+            int here=queue.Dequeue();
+            foreach(int next in edges[here]) {
+                if(previous[next]>=0) continue;
+                previous[next]=here; queue.Enqueue(next);
+            }
+        }
+    }
+
+    public void TraceTo(int node, Vector3 destination, Action<Buildable,Vector3> visit)
+    {
+        if(node<0 || previous[node]<0) return;
+        while(true) {
+            int from=previous[node];
+            var direction=destination-pos[node];
+            if(direction.sqrMagnitude<.01f && from!=node) direction=pos[node]-pos[from];
+            visit(items[node],direction);
+            if(from==node)break;
+            destination=pos[node]; node=from;
+        }
+    }
+    public void CompsNear(Vector3 p, float r, HashSet<int> into)
 	{
 		int num = Mathf.CeilToInt(r / link);
 		int num2 = Cx(p.x);

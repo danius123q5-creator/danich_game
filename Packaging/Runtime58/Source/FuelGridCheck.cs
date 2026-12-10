@@ -18,7 +18,10 @@ public static class FuelGridCheck
     }
     public static IEnumerator Guard(Action<bool> start) {
         var exchange=OnlineProtocol.Argument("-coop-scene-check");
-        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-train-release-check") >= 0 ? CheckTrain() : Array.IndexOf(Environment.GetCommandLineArgs(), "-dismantle-check") >= 0
+        var steps = Array.IndexOf(Environment.GetCommandLineArgs(), "-ore-motion-check") >= 0 ? CheckOreMotion(start) :
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-construction-line-check") >= 0 ? CheckConstructionLines(start) :
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-peak-demand-check") >= 0 ? CheckPeakDemand(start) :
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-train-release-check") >= 0 ? CheckTrain() : Array.IndexOf(Environment.GetCommandLineArgs(), "-dismantle-check") >= 0
             ? CheckDismantle(start) : Array.IndexOf(Environment.GetCommandLineArgs(), "-structure-check") >= 0
             ? CheckStructure(start) : Array.IndexOf(Environment.GetCommandLineArgs(), "-destruction-check") >= 0
             ? CheckDestruction(start) : exchange == null ? Run(start) : CoopSceneCheck.Run(start,exchange);
@@ -31,6 +34,149 @@ public static class FuelGridCheck
         }
         Debug.Log("FUEL-CHECK COMPLETE"); Application.Quit(0);
     }
+    static IEnumerator CheckOreMotion(Action<bool> start) {
+        GameBootstrap.MapVariant=4; start(false); yield return null;
+        var source=Place(32,70,100);
+        var sink=Place(31,70,130);
+        var belts=new List<Conveyor>();
+        for(int z=103;z<=127;z+=3) belts.Add((Conveyor)Place(30,70,z));
+        yield return new WaitForSecondsRealtime(.55f);
+        Check(belts.All(b=>b.Carrying && b.transform.Find("Ore")), "ore visible on every segment of intact line");
+        float before=belts[1].Travel;
+        yield return new WaitForSecondsRealtime(.17f);
+        Check(Mathf.Abs(before-belts[1].Travel)>.01f,"ore moves on supplied belt");
+        var middle=belts[4];
+        UnityEngine.Object.Destroy(middle.gameObject);
+        yield return new WaitForSecondsRealtime(.35f);
+        var sources=new List<IMetalSource>();
+        Conveyor.CollectSources(sink.transform.position,sources);
+        Check(!sources.Contains((MetalDrill)source) && belts.Where(b=>b).All(b=>!b.Carrying),"single missing segment cuts delivery and both sides stop");
+        before=belts[1].Travel;
+        yield return new WaitForSecondsRealtime(.18f);
+        Check(belts[1].Travel==before,"ore stays in place during break");
+        var fixedBelt=(Conveyor)Place(30,70,115);
+        yield return new WaitForSecondsRealtime(.4f);
+        Check(fixedBelt.Carrying && belts.Where(b=>b).All(b=>b.Carrying),"replacing missing belt resumes flow");
+        // Raise the entire installed line using the same logistical height registration as construction.
+        foreach(var b in Conveyor.All.Where(b=>b && (b.transform.position-sink.transform.position).sqrMagnitude<1000)) {
+            var pos=b.transform.position;
+            pos.y=GameBootstrap.Hill(pos.x,pos.z)+3.5f-.5f;
+            b.transform.position=pos;
+        }
+        yield return new WaitForSecondsRealtime(1.3f);
+        Check(fixedBelt.Carrying && fixedBelt.transform.Find("Ore").position.y>fixedBelt.transform.position.y+.55f,"ore follows elevated deck");
+        UnityEngine.Object.Destroy(fixedBelt.gameObject);
+        yield return new WaitForSecondsRealtime(.4f);
+        Check(!belts[1].Carrying && !belts[7].Carrying,"raised belt break stops both sides");
+        var pump=Place(29,95,115); var gen=Place(47,102,115);
+        yield return null;
+        var drive=pump.GetComponentInChildren<PumpjackDrive>();
+        Check(drive && gen.GetComponentsInChildren<Transform>().Count(t=>t.name=="Intake louvre")==24,"production pump and industrial generator built");
+        var initial=drive.beam.localRotation; var height=drive.rod.position.y;
+        yield return new WaitForSecondsRealtime(.25f);
+        Check(Quaternion.Angle(initial,drive.beam.localRotation)>.05f && Mathf.Abs(height-drive.rod.position.y)>.005f,"walking beam and polished rod animate");
+        Check(!Petroleum.Running(gen),"unfuelled generator stays off");
+    }
+    static IEnumerator CheckConstructionLines(Action<bool> start) {
+        start(false);
+        yield return null;
+        var player = PlayerController.Me;
+        player.Metal = player.Oil = 10000;
+        player.SelectedBuild = ZipLine.PylonType;
+        Vector3 from = new Vector3(200, 0, 200), end = from + Vector3.right * 45;
+        int[] offsets = { 0, 7, 14, 21, 28, 35, 42, 45 };
+        player.ShowDragPath(from, from + Vector3.right * 15);
+        Check(player.dragGhosts.Where(g => g && g.activeSelf).Select(g => Mathf.RoundToInt(g.transform.position.x - from.x)).SequenceEqual(new[]{0,7,14}),
+            "tiny remainder reuses the mast at the seven-metre mark");
+        player.ShowDragPath(from, end);
+        Check(player.dragGhosts.Where(g => g && g.activeSelf).Select(g => Mathf.RoundToInt(g.transform.position.x - from.x)).SequenceEqual(offsets),
+            "seven-metre power preview includes the short final span");
+        player.HideDragPath();
+        player.LayLine(48, from, end);
+        var poles = ZipLine.All.Where(p => p && p.Type == 48 && !(p is ExtraSpan)).OrderBy(p => p.transform.position.x).ToList();
+        Check(poles.Select(p => Mathf.RoundToInt(p.transform.position.x - from.x)).SequenceEqual(offsets) &&
+            poles.Count(p => p.Linked) == offsets.Length - 1, "eight posts and seven cables follow preview");
+        foreach (int type in new[] {27, 30, Petroleum.Pipe}) {
+            int height = type == 27 ? 3 : type == 30 ? 6 : 12;
+            UISettings.RaisedLineHeight = height;
+            float x = 70 + type, z = 84;
+            Vector3 ground = new Vector3(x, GameBootstrap.Hill(x,z), z);
+            player.SelectedBuild = type;
+            player.lmbArmed = player.layingDrag = true;
+            Check(FieldElevatedLogistics.Toggle(player), "enabled elevated placement " + type);
+            player.ShowDragPath(ground,ground);
+            var ghost = player.dragGhosts.First(g => g && g.activeSelf);
+            float axis = type == 30 ? .5f : .95f;
+            Check(Mathf.Abs(ghost.transform.position.y + axis - ground.y - height) < .05f, "preview height " + height);
+            player.lmbArmed = player.layingDrag = false;
+            player.LayLine(type, ground, ground);
+            player.HideDragPath();
+            var line = Buildable.All.Single(b => b && b.Type == type && Mathf.Abs(b.transform.position.x-x) < .1f && Mathf.Abs(b.transform.position.z-z) < .1f);
+            line.LoadState(1, line.MaxHealth, 0);
+            line.RebuildVisual();
+            float placed = line.transform.position.y;
+            Check(Mathf.Abs(placed + axis - ground.y - height) < .05f, "committed height " + height);
+            UISettings.RaisedLineHeight = height == 12 ? 3 : 12;
+            UISettings.Save();
+            UISettings.Load();
+            GameRoot.Instance.Save();
+            GameRoot.Instance.ExitToMenu();
+            yield return null;
+            start(true);
+            yield return null;
+            player = PlayerController.Me;
+            player.Metal = player.Oil = 10000;
+            line = Buildable.All.Single(b => b && b.Type == type && Mathf.Abs(b.transform.position.x-x)<.1f && Mathf.Abs(b.transform.position.z-z)<.1f);
+            var support = line.GetComponent<FieldElevatedSupport>();
+            Check(support && support.HasFrame && Mathf.Abs(line.transform.position.y-placed)<.03f, "restored height after changing preference " + type);
+            var attacker = Zombie.Create(ground + Vector3.right * 1.65f + Vector3.up * .2f);
+            attacker.MoveSpeed = 0;
+            attacker.AttackCooldown = .15f;
+            attacker.AttackDamage = line.Health * .6f;
+            float hp = line.Health, deadline = Time.time + 4f;
+            while (line && line.Health >= hp && Time.time < deadline) yield return null;
+            Check(line && line.Health < hp, "zombie hits support from ground " + type);
+            while (line && Time.time < deadline) yield return null;
+            Check(!line, "zombie destroys raised section " + type);
+            UnityEngine.Object.Destroy(attacker.gameObject);
+        }
+    }
+
+    static IEnumerator CheckPeakDemand(Action<bool> start) {
+        start(false);
+        yield return null;
+        var hud = UnityEngine.Object.FindFirstObjectByType<GridHud>();
+        int ReadPeak() {
+            hud.SendMessage("Collect");
+            return hud.PeakConsumerWatts;
+        }
+        int baseline = ReadPeak();
+        var laser = Place(54, 80, 74);
+        var searchlight = Place(53, 180, 74);
+        Check(ReadPeak() == baseline + 82, "idle and disconnected consumers count at full draw");
+        var wind = Place(FieldGameplay.WindTurbineId, 86, 74);
+        Place(48, 82, 74);
+        PowerGrid.InvalidateNetwork();
+        Check(PowerGrid.Active && PowerGrid.CableLoss > 0 && ReadPeak() == baseline + 82,
+            "generation and cable losses remain separate from peak consumer draw");
+        string capture = OnlineProtocol.Argument("-peak-hud-image");
+        if (!string.IsNullOrEmpty(capture)) {
+            var loading = UnityEngine.Object.FindFirstObjectByType<GouacheLoading>();
+            while (loading && loading.Visible) yield return null;
+            yield return new WaitForEndOfFrame();
+            var frame = ScreenCapture.CaptureScreenshotAsTexture();
+            System.IO.File.WriteAllBytes(capture, frame.EncodeToPNG());
+            UnityEngine.Object.Destroy(frame);
+        }
+        searchlight.Building = true;
+        Check(ReadPeak() == baseline + 80, "unfinished consumer excluded");
+        searchlight.Building = false;
+        searchlight.Team = GameRoot.PvpTeam + 1;
+        Check(ReadPeak() == baseline + 80, "enemy consumer excluded");
+        laser.gameObject.SetActive(false);
+        Check(ReadPeak() == baseline, "removed consumer leaves the total");
+    }
+
     static IEnumerator CheckTrain() {
         var root = GameRoot.Instance;
         root.SendMessage("LeaveModeSelection", 4);
@@ -333,7 +479,7 @@ public static class FuelGridCheck
         Vector3 from=new Vector3(200,0,200), end=from+Vector3.right*45;
         player.LayLine(48,from,end);
         var poles=Buildable.All.Where(b=>b && b.Type==48 && b.transform.position.x>=199).OrderBy(b=>b.transform.position.x).ToList();
-        Check(poles.Count==4 && Mathf.Abs(poles[1].transform.position.x-220)<.1f && Mathf.Abs(poles[2].transform.position.x-240)<.1f,"drag places poles at 0, 20, 40 and 45 m");
+        Check(poles.Select(p=>Mathf.RoundToInt(p.transform.position.x-from.x)).SequenceEqual(new[]{0,7,14,21,28,35,42,45}), "power drag places posts every seven metres and at the endpoint");
         foreach(var b in poles) b.LoadState(1,b.MaxHealth,0);
         var post=(ZipLine)poles[0]; post.AddConnection((ZipLine)poles[2]);post.AddConnection((ZipLine)poles[3]);
         var wires=new List<string>();post.SaveConnections(wires);Check(wires.Count>=1,"pole retains branch cables");

@@ -2781,6 +2781,14 @@ public partial class GameRoot : MonoBehaviour
 		splashActive = false;
 		Lang.Set(en: false);
 		yield return new WaitForSecondsRealtime(2f);
+		if (OnlineProtocol.Argument("-ui-carousel") != null)
+		{
+			yield return Shot52(Path.Combine(folder, "menu-first.png"));
+			yield return new WaitForSecondsRealtime(8.2f);
+			yield return Shot52(Path.Combine(folder, "menu-next.png"));
+			Application.Quit();
+			yield break;
+		}
 		if (OnlineProtocol.Argument("-ui-short") != null)
 		{
 			inSettings = true;
@@ -3765,7 +3773,7 @@ public partial class GameRoot : MonoBehaviour
 			if(result==27 || result==30) {
                 float terrain=GameBootstrap.Hill(x,z);
                 float oldLift=result==27?2.55f:3f;
-                if(Mathf.Abs(num-terrain-oldLift)<.3f) num=terrain+FieldElevatedLogistics.Offset(result)+.02f;
+                if(Mathf.Abs(num-terrain-oldLift)<.3f) num=terrain+oldLift+2.5f+.02f;
             }
             GameObject gameObject = Buildable.Create(result, new Vector3(x, num - 0.02f, z), Quaternion.Euler(0f, y, 0f), owner);
 			Buildable buildable = ((gameObject != null) ? gameObject.GetComponent<Buildable>() : null);
@@ -3979,16 +3987,8 @@ public partial class GameRoot : MonoBehaviour
 			engineerArt = base.gameObject.AddComponent<EngineerMenuArt>();
 			engineerArt.source = menuCam;
 		}
-		if (engineerArt != null)
-		{
-			engineerArt.Draw(new Rect(0f, 0f, UI.W, UI.H));
-		}
-		if (engineerPanel == null)
-		{
-			engineerPanel = EngineerUI.Diagonal(0.375f, 0.245f, new Color(0.9f, 0.88f, 0.82f), fillLeft: true);
-		}
+		engineerArt?.DrawMainWallpapers();
 		GUI.color = Color.white;
-		GUI.DrawTexture(new Rect(0f, 0f, UI.W, UI.H), engineerPanel);
 		float num = UI.W * 0.025f;
 		float num2 = UI.W * 0.225f;
 		float num3 = Mathf.Min(58f, UI.H * 0.07f);
@@ -3999,7 +3999,9 @@ public partial class GameRoot : MonoBehaviour
 			fontSize = 30,
 			fontStyle = FontStyle.Bold
 		};
-		gUIStyle.normal.textColor = new Color(0.04f, 0.07f, 0.1f);
+		gUIStyle.normal.textColor = new Color(0f, 0f, 0f, .85f);
+		GUI.Label(new Rect(num+2f, UI.H*.04f+2f, UI.W*.32f, 82f), "ENGINEER\nDEFENSE", gUIStyle);
+		gUIStyle.normal.textColor = Color.white;
 		GUI.Label(new Rect(num, UI.H * 0.04f, UI.W * 0.32f, 82f), "ENGINEER\nDEFENSE", gUIStyle);
 		GUIStyle gUIStyle2 = new GUIStyle(GUI.skin.button)
 		{
@@ -4385,13 +4387,18 @@ public partial class GameRoot : MonoBehaviour
 			}
 		}
 		GUI.backgroundColor = Color.white;
-		float height = ((settingsCategory == 0) ? 700 : ((settingsCategory == 1) ? 1250 : ((settingsCategory == 2) ? 120 : 310)));
+		float height = ((settingsCategory == 0) ? 764 : ((settingsCategory == 1) ? 1250 : ((settingsCategory == 2) ? 120 : 310)));
 		settingsScroll = GUI.BeginScrollView(new Rect(num2, 116f, num, Mathf.Max(80f, UI.H - 190f)), settingsScroll, new Rect(0f, 0f, num - 22f, height));
 		float num3 = num - 30f;
 		float num4 = 4f;
 		float y = 8f;
 		if (settingsCategory == 0)
 		{
+			GUI.Label(new Rect(num4, y, num3, 26f), Lang.T($"Высота навесных труб и конвейеров: {UISettings.RaisedLineHeight} м",
+				$"Elevated pipe and conveyor height: {UISettings.RaisedLineHeight} m"), gUIStyle2);
+			UISettings.RaisedLineHeight = Mathf.RoundToInt(EngineerUI.HorizontalSlider(new Rect(num4, y + 32f, num3, 22f),
+				UISettings.RaisedLineHeight, UISettings.MinLineHeight, UISettings.MaxLineHeight));
+			y += 64f;
 			if (EngineerUI.Button(new Rect(num4, y, num3 * 0.5f - 4f, 40f), Lang.T("Язык: Русский", "Language: English"), gUIStyle))
 			{
 				Lang.Toggle();

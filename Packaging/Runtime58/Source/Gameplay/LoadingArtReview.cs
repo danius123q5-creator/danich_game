@@ -19,6 +19,29 @@ public partial class GameRoot
     IEnumerator LoadingArtReview(string folder,string mode)
     {
         splashActive=false;
+        if(mode=="base-scenes") {
+            yield return CaptureBaseScenes(folder);
+            File.WriteAllText(Path.Combine(folder,mode+".ok"),"PASS");
+            Application.Quit();
+            yield break;
+        }
+        if(mode=="base-gallery") {
+            loadingArt.Begin();
+            var seen=new HashSet<string>();
+            for(int i=0;i<GouacheLoading.Count;i++) {
+                loadingArt.ReviewTheme(i);
+                float until=Time.realtimeSinceStartup+8;
+                while(!loadingArt.ReviewReady && Time.realtimeSinceStartup<until)yield return null;
+                if(!loadingArt.ReviewReady || !seen.Add(loadingArt.Theme)){Application.Quit(9);yield break;}
+                yield return new WaitForSecondsRealtime(.55f);
+                yield return new WaitForEndOfFrame();
+                var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(folder,loadingArt.Theme+".jpg"),shot.EncodeToJPG(94));
+                Destroy(shot);
+            }
+            File.WriteAllText(Path.Combine(folder,"verified.txt"),seen.Count+" loading screens");
+            Application.Quit();yield break;
+        }
         if(mode=="depth-preview") {
             loadingArt.Begin();
             var loaded=new HashSet<string>();

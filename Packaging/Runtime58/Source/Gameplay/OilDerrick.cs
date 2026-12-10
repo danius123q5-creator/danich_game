@@ -8,10 +8,6 @@ public class OilDerrick : Buildable, IOilSource
 
 	private float pool;
 
-	private Transform beam;
-
-	private float nod;
-
 	public bool OilActive
 	{
 		get
@@ -55,24 +51,7 @@ public class OilDerrick : Buildable, IOilSource
 	protected override void BuildableTick()
 	{
 		pool = Mathf.Min(280f, pool + 6f * Time.deltaTime);
-		if (beam == null)
-		{
-			Transform[] componentsInChildren = GetComponentsInChildren<Transform>();
-			foreach (Transform transform in componentsInChildren)
-			{
-				if (transform.name == "Beam")
-				{
-					beam = transform;
-					break;
-				}
-			}
 		}
-		if (beam != null)
-		{
-			nod += Time.deltaTime * 1.6f;
-			beam.localRotation = Quaternion.Euler(Mathf.Sin(nod) * 13f, 0f, 0f);
-		}
-	}
 
 	public float DrawOil(float amount)
 	{

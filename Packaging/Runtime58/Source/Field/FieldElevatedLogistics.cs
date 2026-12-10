@@ -18,7 +18,6 @@ public static class FieldElevatedLogistics
 		public readonly List<bool> planned = new List<bool>();
 	}
 
-	public const float Height = 6f;
 
 	private static readonly Dictionary<PlayerController, DragPlacement> drags = new Dictionary<PlayerController, DragPlacement>();
 
@@ -72,7 +71,7 @@ public static class FieldElevatedLogistics
 
 	public static float Offset(int type)
 	{
-		return type==30 ? 5.5f : 5.05f;
+		return UISettings.RaisedLineHeight - (type == 30 ? .5f : .95f);
 	}
 
 	public static void BeginFrame(PlayerController p)
@@ -92,7 +91,7 @@ public static class FieldElevatedLogistics
 		}
 		DragPlacement dragPlacement = State(p, p.SelectedBuild, create: true);
 		dragPlacement.nextElevated = !dragPlacement.nextElevated;
-		p.Toast(dragPlacement.nextElevated ? Lang.T("Следующие секции — навесные 6 м", "Next sections elevated — 6 m") : Lang.T("Следующие секции — на земле", "Next sections at ground level"));
+		p.Toast(dragPlacement.nextElevated ? Lang.T($"Следующие секции — навесные, {UISettings.RaisedLineHeight} м", $"Next sections elevated, {UISettings.RaisedLineHeight} m") : Lang.T("Следующие секции — на земле", "Next sections at ground level"));
 		return true;
 	}
 

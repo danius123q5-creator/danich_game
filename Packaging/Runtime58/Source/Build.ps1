@@ -66,3 +66,17 @@ foreach ($theme in $themes) {
 
 $surfaces = Join-Path (Split-Path $managed) 'StreamingAssets/EngineerSurfaceAssets'
 Copy-Item -Path (Join-Path $PSScriptRoot 'Rendering/original-track-ballast*') -Destination $surfaces -Force
+
+$menuArt = New-Item -ItemType Directory -Force (Join-Path (Split-Path $managed) 'StreamingAssets/EngineerMenuArt')
+Copy-Item -Path (Join-Path $PSScriptRoot 'MenuArt/*.png') -Destination $menuArt.FullName -Force
+
+# The prebuilt Unity player stores its version in PlayerSettings as an aligned string.
+$settingsPath = Join-Path (Split-Path $managed) 'globalgamemanagers'
+$settingsBytes = [IO.File]::ReadAllBytes($settingsPath)
+$encoding = [Text.Encoding]::GetEncoding(28591)
+$settingsText = $encoding.GetString($settingsBytes)
+$versionField = [regex]::Matches($settingsText, '\x03\x00\x00\x001\.0\x00\x03\x00\x00\x001\.0\x00\x05\x00\x00\x00(5\.8\.[34])\x00\x00\x00')
+if ($versionField.Count -ne 1) { throw 'Unexpected Unity PlayerSettings version field' }
+$releaseBytes = [Text.Encoding]::ASCII.GetBytes('5.8.4')
+$releaseBytes.CopyTo($settingsBytes, $versionField[0].Groups[1].Index)
+[IO.File]::WriteAllBytes($settingsPath, $settingsBytes)

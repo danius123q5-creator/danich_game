@@ -1,6 +1,11 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public interface IMeleeTargetSurface
+{
+	Vector3 ClosestMeleePoint(Vector3 from);
+}
+
 public partial class Zombie : MonoBehaviour
 {
 	public enum Kind
@@ -533,7 +538,7 @@ public partial class Zombie : MonoBehaviour
 		{
 			return player.gameObject;
 		}
-		if (nearBuildable != null && (nearBuildable.transform.position - base.transform.position).sqrMagnitude < num)
+		if (nearBuildable != null && BuildingDistanceSquared(nearBuildable) < num)
 		{
 			return nearBuildable.gameObject;
 		}
@@ -551,7 +556,7 @@ public partial class Zombie : MonoBehaviour
 			Buildable buildable = _nearBuf[i];
 			if (!buildable.IsTrap)
 			{
-				float sqrMagnitude = (buildable.transform.position - base.transform.position).sqrMagnitude;
+				float sqrMagnitude = BuildingDistanceSquared(buildable);
 				if (sqrMagnitude < num2)
 				{
 					result = buildable;
@@ -586,6 +591,15 @@ public partial class Zombie : MonoBehaviour
 				component2.TakeDamage(AttackDamage);
 			}
 		}
+	}
+
+	private float BuildingDistanceSquared(Buildable target)
+	{
+		Vector3 from = transform.position;
+		Vector3 point = target.transform.position;
+		if (FieldElevatedLogistics.IsLine(target.Type) && target.TryGetComponent(out IMeleeTargetSurface surface))
+			point = surface.ClosestMeleePoint(from);
+		return (point - from).sqrMagnitude;
 	}
 
 	private void ZvZMove()
@@ -639,7 +653,7 @@ public partial class Zombie : MonoBehaviour
 		}
 		foreach (Buildable item2 in Buildable.All)
 		{
-			if (item2 != null && !item2.IsTrap && item2.Team != team && (item2.transform.position - base.transform.position).sqrMagnitude < num)
+			if (item2 != null && !item2.IsTrap && item2.Team != team && BuildingDistanceSquared(item2) < num)
 			{
 				return item2.gameObject;
 			}
@@ -762,7 +776,7 @@ public partial class Zombie : MonoBehaviour
 		for (int i = 0; i < _nearBuf.Count; i++)
 		{
 			Buildable buildable = _nearBuf[i];
-			if (buildable != null && !buildable.IsTrap && (buildable.transform.position - base.transform.position).sqrMagnitude < num)
+			if (buildable != null && !buildable.IsTrap && BuildingDistanceSquared(buildable) < num)
 			{
 				buildable.TakeDamage(28f);
 			}

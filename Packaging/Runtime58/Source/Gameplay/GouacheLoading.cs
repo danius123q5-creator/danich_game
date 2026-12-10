@@ -46,7 +46,7 @@ internal sealed class GouacheLoading : MonoBehaviour
         new Plate("riverbase","БАЗА У РЕКИ","RIVERSIDE BASE","Проверь сухопутные подходы с обеих сторон переправы.","Check the land routes on both sides of the crossing."),
         new Plate("woodland","ЛЕСНАЯ РАЗВЕДКА","WOODLAND RECON","Запомни дорогу от найденных ресурсов обратно к базе.","Trace a route back to base when you find resources in the woods."),
         new Plate("hillside","НА ВЫСОТЕ","HIGH GROUND","Осмотри периметр сверху и найди промежутки между укреплениями.","Survey your perimeter from above to spot gaps between defenses."),
-        new Plate("tower","ВНУТРИ БАШНИ","INSIDE THE TOWER","При расширении базы оставь место для прохода между установками.","When expanding, leave room to walk between your installations.")
+        new Plate("tower","ОПОРЫ ЛЭП","POWER POLES","Оставь проход вдоль опор, чтобы добраться до линии внутри укреплений.","Leave a path beside the power poles to reach the line inside your defenses.")
         ,new Plate("windfarm","ВЕТРОПАРК","WIND FARM","Ветряк даёт сети 30 Вт. Для постройки нужны 300 металла и 150 нефти.","A wind turbine supplies 30 W. It costs 300 metal and 150 oil to build."),
         new Plate("refineryworks","НЕФТЕПЕРЕРАБОТКА","OIL REFINING","Подведи нефтяную трубу к НПС. От станции проложи бензиновую трубу к потребителю.","Run an oil pipe to the refinery. Connect its output to a consumer with a petrol pipe."),
         new Plate("fortwall","ВНЕШНЯЯ СТЕНА","OUTER WALL","Оставь проход вдоль внутренней стороны стены, чтобы добраться до повреждённой секции между волнами.","Leave a path along the inside of the wall to reach damaged sections between waves."),
@@ -61,7 +61,6 @@ internal sealed class GouacheLoading : MonoBehaviour
     {
         internal Texture2D background, subject;
         internal Rect crop;
-        internal float started, direction;
         public void Dispose() { if(background)Destroy(background); if(subject)Destroy(subject); }
     }
 
@@ -122,13 +121,11 @@ internal sealed class GouacheLoading : MonoBehaviour
         try {
             if(transfer.result==UnityWebRequest.Result.Success) {
                 var art=Decode(transfer.downloadHandler.data);
-                art.started=Time.realtimeSinceStartup;
-                art.direction=index%2==0?1f:-1f;
                 previous?.Dispose();
                 previous=texture;
                 texture=art;
                 current=index;
-                changedAt=art.started;
+                changedAt=Time.realtimeSinceStartup;
             } else Debug.LogWarning("Loading illustration: "+plates[index].file+" — "+transfer.error);
         } catch(Exception error) { Debug.LogWarning("Loading illustration "+plates[index].file+": "+error.Message);
         } finally {transfer.Dispose();request=null;reading=null;}
@@ -174,7 +171,6 @@ internal sealed class GouacheLoading : MonoBehaviour
         if(showing)Close();
         if(reading==null && texture==null)ChooseNext();
         began=Time.realtimeSinceStartup;nextSlideAt=began+SlideSeconds;fadeAt=-1;showing=true;alpha=.05f;
-        if(texture!=null)texture.started=began;
     }
     internal void Finish()
     {
@@ -221,20 +217,14 @@ internal sealed class GouacheLoading : MonoBehaviour
     static void Fill(Rect area,Color color){GUI.color=color;GUI.DrawTexture(area,Texture2D.whiteTexture);}
     static void DrawLayers(Artwork art,float w,float h,float opacity)
     {
-        float phase=Mathf.Clamp01((Time.realtimeSinceStartup-art.started)/SlideSeconds);
-        float travel=art.direction*Mathf.SmoothStep(-1,1,phase);
-        float basis=Mathf.Max(w/1024f,h/576f);
-        float back=basis*(1.042f+.008f*phase);
-        float bx=(w-1024*back)*.5f-9*basis*travel;
-        float by=(h-576*back)*.5f+3*basis*travel;
+        float width=art.background.width, height=art.background.height;
+        float scale=Mathf.Max(w/width,h/height);
+        float x=(w-width*scale)*.5f, y=(h-height*scale)*.5f;
         GUI.color=new Color(1,1,1,opacity);
-        GUI.DrawTexture(new Rect(bx,by,1024*back,576*back),art.background);
+        GUI.DrawTexture(new Rect(x,y,width*scale,height*scale),art.background);
 
         Rect crop=art.crop;
-        float front=basis*(1.092f+.018f*phase);
-        float fx=(w-1024*front)*.5f+crop.x*front+19*basis*travel;
-        float fy=(h-576*front)*.5f+crop.y*front-5*basis*travel;
-        GUI.DrawTexture(new Rect(fx,fy,crop.width*front,crop.height*front),art.subject);
+        GUI.DrawTexture(new Rect(x+crop.x*scale,y+crop.y*scale,crop.width*scale,crop.height*scale),art.subject);
     }
     internal void Draw()
     {

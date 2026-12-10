@@ -2169,30 +2169,66 @@ public partial class PlayerController : MonoBehaviour
 
 	private void LayZipLine(Vector3 a, Vector3 b, int spanType = 46)
 	{
-		if(spanType==48) {
-            Vector3 delta=b-a; delta.y=0;
-            float length=delta.magnitude;
-            if(length>20.01f) {
-                Vector3 start=a;
-                for(float distance=20;distance<length-.01f;distance+=20) {
-                    Vector3 point=Vector3.Lerp(a,b,distance/length);
-                    LaySpan(start,point,spanType); start=point;
-                }
-                LaySpan(start,b,spanType); return;
-            }
-        }
-        LaySpan(a,b,spanType);
-    }
-    private void LaySpan(Vector3 a,Vector3 b,int spanType) {
-        int num = BCost(spanType);
-		a = ZipLine.SnapToJoint(a, spanType);
-		b = ZipLine.SnapToJoint(b, spanType);
-		Buildable anchor = null;
-		Buildable anchor2 = null;
-		if (spanType == 48)
+		if (spanType != ZipLine.PylonType)
 		{
-			a = ZipLine.SnapToPowerNode(a, out anchor);
-			b = ZipLine.SnapToPowerNode(b, out anchor2);
+			LaySpan(a, b, spanType);
+			return;
+		}
+		PlanPowerLine(a, b);
+		if (powerRoute.Count == 1)
+		{
+			if (!ExistingPost(powerRoute[0], spanType)) LaySpan(powerRoute[0], powerRoute[0], spanType);
+			return;
+		}
+		for (int i = 1; i < powerRoute.Count; i++)
+			if (!LaySpan(powerRoute[i - 1], powerRoute[i], spanType)) break;
+	}
+
+	private const float PowerPoleSpacing = 7f;
+	private readonly List<Vector3> powerRoute = new List<Vector3>();
+
+	private void PlanPowerLine(Vector3 a, Vector3 b)
+	{
+		powerRoute.Clear();
+		a = ZipLine.SnapToPowerNode(ZipLine.SnapToJoint(a, ZipLine.PylonType), out _);
+		b = ZipLine.SnapToPowerNode(ZipLine.SnapToJoint(b, ZipLine.PylonType), out _);
+		Vector3 delta = b - a;
+		delta.y = 0f;
+		float length = delta.magnitude;
+		AddPoint(a);
+		if (length < 1.5f) return;
+		// A short final drag snaps to the last mast, just like a manual connection.
+		float lastDistance = 0f;
+		for (float d = PowerPoleSpacing; d <= length; d += PowerPoleSpacing)
+		{
+			AddPoint(a + delta * (d / length));
+			lastDistance = d;
+		}
+		if (length - lastDistance >= 1.5f) AddPoint(b);
+
+		void AddPoint(Vector3 point)
+		{
+			var existing = ExistingPost(point, ZipLine.PylonType);
+			if (existing) point = existing.transform.position;
+			else point.y = PlaceY(ZipLine.PylonType, point.x, point.z);
+			if (powerRoute.Count == 0 || (point - powerRoute[powerRoute.Count - 1]).sqrMagnitude > .001f)
+				powerRoute.Add(point);
+		}
+	}
+
+	private bool LaySpan(Vector3 a, Vector3 b, int spanType)
+	{
+		int num = BCost(spanType);
+		Buildable anchor = null, anchor2 = null;
+		if (spanType == ZipLine.PylonType)
+		{
+			ZipLine.SnapToPowerNode(a, out anchor);
+			ZipLine.SnapToPowerNode(b, out anchor2);
+		}
+		else
+		{
+			a = ZipLine.SnapToJoint(a, spanType);
+			b = ZipLine.SnapToJoint(b, spanType);
 		}
 		Vector3 vector = b - a;
 		vector.y = 0f;
@@ -2201,14 +2237,9 @@ public partial class PlayerController : MonoBehaviour
 			Vector3 vector2 = new Vector3(a.x, PlaceY(spanType, a.x, a.z), a.z);
 			if (!PoleTooClose(vector2, spanType))
 			{
-				PlaceOne(spanType, vector2, BuildYaw(), num);
+				return PlaceOne(spanType, vector2, BuildYaw(), num);
 			}
-			return;
-		}
-		if (Metal < num)
-		{
-			Toast(Lang.T($"Не хватает металла: нужно {num}", $"Not enough metal: need {num}"));
-			return;
+			return false;
 		}
 		Vector3 vector3 = ((a.y >= b.y) ? a : b);
 		Vector3 vector4 = ((a.y >= b.y) ? b : a);
@@ -2235,14 +2266,14 @@ public partial class PlayerController : MonoBehaviour
 		{
 			if ((zipLine == null && PoleTooClose(vector7, spanType)) || (zipLine2 == null && PoleTooClose(vector5, spanType)))
 			{
-				return;
+				return false;
 			}
 			int num3 = ((zipLine == null) ? 1 : 0) + ((zipLine2 == null) ? 1 : 0);
 			int num4 = num * num3;
 			if (Metal < num4 || Oil < OilFor(num) * num3)
 			{
 				Toast(Lang.T($"Нужно {num4} металла и {OilFor(num) * num3} нефти: опор {num3} по {num}", $"Need {num4} metal and {OilFor(num) * num3} oil: {num3} mast(s), {num} each"));
-				return;
+				return false;
 			}
 			float num5 = ZipLine.AnchorHeight(spanType) + 0f;
 			Vector3 vector8 = vector7 + Vector3.up * num5;
@@ -2256,7 +2287,7 @@ public partial class PlayerController : MonoBehaviour
 				netZipSpan = null;
 				if (!num6)
 				{
-					return;
+					return false;
 				}
 			}
 			else
@@ -2264,14 +2295,14 @@ public partial class PlayerController : MonoBehaviour
 				netZipSpan = null;
 				if (zipLine == null && !PlaceOne(spanType, vector7, yaw, num))
 				{
-					return;
+					return false;
 				}
 				netZipSpan = (vector8, vector9);
 				bool num7 = PlaceOne(spanType, vector5, num2, num, out placed);
 				netZipSpan = null;
 				if (!num7)
 				{
-					return;
+					return false;
 				}
 			}
 			if (placed is ZipLine zipLine3)
@@ -2285,6 +2316,7 @@ public partial class PlayerController : MonoBehaviour
 				Toast(Lang.T("ЛЭП подключена: " + text, "Power line connected: " + text));
 			}
 		}
+		return true;
 	}
 
 	private bool PoleTooClose(Vector3 p, int type)
@@ -3024,6 +3056,40 @@ public partial class PlayerController : MonoBehaviour
 		return gameObject;
 	}
 
+	private void ShowPowerPreview(Vector3 a, Vector3 b)
+	{
+		PlanPowerLine(a, b);
+		int type = ZipLine.PylonType;
+		int cost = BCost(type);
+		dragSegs = 0;
+		foreach (Vector3 point in powerRoute)
+			if (!ExistingPost(point, type)) dragSegs++;
+		dragTotalCost = dragSegs * cost;
+		Color tint = Metal >= dragTotalCost && Oil >= dragSegs * OilFor(cost)
+			? new Color(.3f, 1f, .3f, .16f) : new Color(1f, .4f, .3f, .16f);
+		for (int i = 0; i < powerRoute.Count; i++)
+		{
+			if (i == dragGhosts.Count) dragGhosts.Add(null);
+			if (!dragGhosts[i])
+			{
+				dragGhosts[i] = Models.BuildVisual(type, 1);
+				GameBootstrap.MakeGhost(dragGhosts[i], tint);
+			}
+			var ghost = dragGhosts[i];
+			ghost.SetActive(true);
+			ghost.transform.position = powerRoute[i];
+			GameBootstrap.SetGhostColor(ghost, tint);
+			if (i == 0) continue;
+			if (i - 1 == zipChainGhosts.Count) zipChainGhosts.Add(null);
+			Vector3 up = Vector3.up * ZipLine.AnchorHeight(type);
+			zipChainGhosts[i - 1] = MakeCableGhost(zipChainGhosts[i - 1], powerRoute[i - 1] + up, powerRoute[i] + up, tint);
+		}
+		for (int i = powerRoute.Count; i < dragGhosts.Count; i++)
+			if (dragGhosts[i]) dragGhosts[i].SetActive(false);
+		for (int i = powerRoute.Count - 1; i < zipChainGhosts.Count; i++)
+			if (zipChainGhosts[i]) zipChainGhosts[i].SetActive(false);
+	}
+
 	private void ShowZipPreview(Vector3 a, Vector3 b)
 	{
 		a = ZipLine.SnapToJoint(a, SelectedBuild);
@@ -3148,7 +3214,8 @@ public partial class PlayerController : MonoBehaviour
 		}
 		if (SelectedBuild == 46 || SelectedBuild == 48)
 		{
-			ShowZipPreview(a, b);
+			if (SelectedBuild == ZipLine.PylonType) ShowPowerPreview(a, b);
+			else ShowZipPreview(a, b);
 			return;
 		}
 		b = SnapDragPoint(SelectedBuild, b);
@@ -3207,6 +3274,8 @@ public partial class PlayerController : MonoBehaviour
 
 	public void HideDragPath()
 	{
+		foreach (var cableGhost in zipChainGhosts)
+			if (cableGhost && cableGhost.activeSelf) cableGhost.SetActive(false);
 		for (int i = 0; i < dragGhosts.Count; i++)
 		{
 			if (dragGhosts[i] != null)
@@ -4554,8 +4623,8 @@ public partial class PlayerController : MonoBehaviour
 		FieldGameplay.Catalogue(ref BuildNames, ref BuildNamesEN, ref BuildCosts, ref BuildDescriptions, ref BuildDescriptionsEN, BuildCategoryItems);
         string[] ru={"НПС · переработка","Бензинохранилище","Бензиновая труба","saulik-antidron · дрон-перехватчик","Дозатор нефти","Ветряк"};
         string[] en={"Petrol processor","Petrol tank","Petrol pipe","saulik-antidron interceptor","Oil dispenser","Wind turbine"};
-        string[] hints={"Подведи нефть по трубе. Станция перерабатывает её в бензин без электричества. Бензиновая сеть объединяет станции, по 12 генераторов на станцию.","Хранит 8000 бензина в подключённом кластере.","Зажми ЛКМ и тяни. СКМ во время протяжки переключает высоту 0/6 м.","Вылетает с площадки, перехватывает птицу-десантника и возвращается.","Подведи нефтяную трубу и подойди к дозатору, чтобы забрать сырую нефть.","Высота 60 м. Вырабатывает 30 Вт без топлива. Для передачи энергии поставь рядом опору ЛЭП."};
-        string[] hintsEn={"Refines piped crude into petrol without electricity. Each linked processor supports 12 generators.","Stores 8000 petrol on its connected network.","Drag to lay. Middle click while dragging toggles the 6 m raised section.","Launches to intercept an incoming paratrooper bird and returns to its pad.","Connect a crude oil pipe and stand nearby to collect oil.","60 m tall. Generates 30 W without fuel. Place a power pole nearby."};
+        string[] hints={"Подведи нефть по трубе. Станция перерабатывает её в бензин без электричества. Бензиновая сеть объединяет станции, по 12 генераторов на станцию.","Хранит 8000 бензина в подключённом кластере.","Зажми ЛКМ и тяни. СКМ переключает наземные и навесные секции. Высота задаётся в настройках игры.","Вылетает с площадки, перехватывает птицу-десантника и возвращается.","Подведи нефтяную трубу и подойди к дозатору, чтобы забрать сырую нефть.","Высота 60 м. Вырабатывает 30 Вт без топлива. Для передачи энергии поставь рядом опору ЛЭП."};
+        string[] hintsEn={"Refines piped crude into petrol without electricity. Each linked processor supports 12 generators.","Stores 8000 petrol on its connected network.","Drag to lay. Middle click switches between ground and elevated sections. Set the height in Game settings.","Launches to intercept an incoming paratrooper bird and returns to its pad.","Connect a crude oil pipe and stand nearby to collect oil.","60 m tall. Generates 30 W without fuel. Place a power pole nearby."};
         BuildNames=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildNames,ru));
         BuildNamesEN=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildNamesEN,en));
         BuildDescriptions=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(BuildDescriptions,hints));

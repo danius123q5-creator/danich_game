@@ -106,6 +106,8 @@ public static class FieldFrameTiming
 	public static bool IsIsolatedCheck()
 	{
 		string[] commandLineArgs = Environment.GetCommandLineArgs();
+		if (Array.IndexOf(commandLineArgs, "-ui-carousel") >= 0 && Array.IndexOf(commandLineArgs, "-ui-test") >= 0)
+			return PlayerPrefs.IsolatedDirectory() != null;
 		if (Array.IndexOf(commandLineArgs,"-fuel-grid-check")>=0 || Array.IndexOf(commandLineArgs, "-field572-check") >= 0 || Array.IndexOf(commandLineArgs, "-idle-save-check") >= 0)
 		{
 			return PlayerPrefs.IsolatedDirectory() != null;

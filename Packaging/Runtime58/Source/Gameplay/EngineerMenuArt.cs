@@ -12,6 +12,11 @@ public sealed class EngineerMenuArt : MonoBehaviour
 	private Texture[] art = new Texture[3];
 
 	private float start;
+	private readonly System.Random random = new System.Random();
+	private Material wallpaperMaterial;
+	private int left = -1, right, nextLeft, nextRight;
+	private float pairStart;
+	private const float Interval = 8f;
 
 	public int Captured { get; private set; }
 
@@ -30,14 +35,15 @@ public sealed class EngineerMenuArt : MonoBehaviour
 			art = new Texture[array.Length];
 			for (int i = 0; i < array.Length; i++)
 			{
-				Texture2D texture2D = new Texture2D(2, 2);
-				if (!texture2D.LoadImage(File.ReadAllBytes(array[i])))
+				Texture2D texture2D = new Texture2D(2, 2, TextureFormat.RGB24, false);
+				if (!texture2D.LoadImage(File.ReadAllBytes(array[i]), true))
 				{
 					throw new Exception("Cannot decode menu art " + array[i]);
 				}
 				art[i] = texture2D;
 				Captured++;
 			}
+			Debug.Log("Menu wallpapers loaded: " + Captured);
 			start = Time.unscaledTime;
 			yield break;
 		}
@@ -95,8 +101,86 @@ public sealed class EngineerMenuArt : MonoBehaviour
 		}
 	}
 
+	// Reservoir sampling picks uniformly from the eligible pictures.
+	private int PickWallpaper(int skipA, int skipB, int skipC = -1)
+	{
+		int selected = -1, count = 0;
+		for (int i = 0; i < Captured; i++) {
+			if (i == skipA || i == skipB || i == skipC) continue;
+			if (random.Next(++count) == 0) selected = i;
+		}
+		return selected;
+	}
+
+	private void ChooseNextPair()
+	{
+		nextLeft = PickWallpaper(left, right);
+		nextRight = PickWallpaper(left, right, nextLeft);
+		if (nextRight < 0) nextRight = left; // Three-camera fallback.
+	}
+
+	public void DrawMainWallpapers()
+	{
+		if (Event.current.type != EventType.Repaint || Captured < 3) return;
+		float now = Time.unscaledTime;
+		if (left < 0) {
+			left = PickWallpaper(-1, -1);
+			right = PickWallpaper(left, -1);
+			ChooseNextPair();
+			pairStart = now;
+			wallpaperMaterial = new Material(Shader.Find("Sprites/Default"));
+		}
+		if (now - pairStart >= Interval) {
+			left = nextLeft;
+			right = nextRight;
+			ChooseNextPair();
+			pairStart = now;
+		}
+		float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(6.25f, Interval, now - pairStart));
+		const float top = .375f, bottom = .245f, border = .012f;
+		bool previousSrgbWrite = GL.sRGBWrite;
+		GL.PushMatrix();
+		try {
+			GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear;
+			GL.LoadOrtho();
+			DrawPane(art[right], top, bottom, 1, 1, Color.white);
+			if (blend > 0) DrawPane(art[nextRight], top, bottom, 1, 1, new Color(1,1,1,blend));
+			Color shade = new Color(.72f,.72f,.72f,1);
+			if (GL.sRGBWrite) shade = shade.linear;
+			DrawPane(art[left], 0, 0, top, bottom, shade);
+			shade.a = blend;
+			if (blend > 0) DrawPane(art[nextLeft], 0, 0, top, bottom, shade);
+			Color ink = new Color(.025f,.03f,.035f);
+			DrawPane(Texture2D.whiteTexture, top-border, bottom-border, top, bottom, GL.sRGBWrite ? ink.linear : ink);
+		} finally {
+			GL.PopMatrix();
+			GL.sRGBWrite = previousSrgbWrite;
+		}
+	}
+
+	private void DrawPane(Texture photo, float topLeft, float bottomLeft, float topRight, float bottomRight, Color tint)
+	{
+		float xMin = Mathf.Min(topLeft, bottomLeft);
+		float width = Mathf.Max(topRight, bottomRight) - xMin;
+		float aspect = width * Screen.width / Screen.height;
+		float photoAspect = (float)photo.width / photo.height;
+		float uSpan = Mathf.Min(1, aspect / photoAspect);
+		float vSpan = Mathf.Min(1, photoAspect / aspect);
+		wallpaperMaterial.mainTexture = photo;
+		if (!wallpaperMaterial.SetPass(0)) return;
+		GL.Begin(GL.QUADS);
+		GL.Color(tint);
+		Vertex(bottomLeft, 0); Vertex(topLeft, 1); Vertex(topRight, 1); Vertex(bottomRight, 0);
+		GL.End();
+		void Vertex(float x, float y) {
+			GL.TexCoord2(.5f + ((x-xMin)/width-.5f)*uSpan, .5f+(y-.5f)*vSpan);
+			GL.Vertex3(x,y,0);
+		}
+	}
+
 	private void OnDestroy()
 	{
+		if (wallpaperMaterial) Destroy(wallpaperMaterial);
 		if (Current == this)
 		{
 			Current = null;
